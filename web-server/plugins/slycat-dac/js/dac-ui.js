@@ -1271,7 +1271,7 @@ $(document).ready(function() {
         // update MDS scatter plot
         scatter_plot.update(new_alpha_values.detail);
 
-        // update dropdown to show that they're out of date
+        // update calculator dropdown to show that it's out of date
         lof_dropdown_changed({detail: false});
         dbscan_dropdown_changed({detail: false});
         silhouette_dropdown_changed({detail: false});
@@ -1394,6 +1394,11 @@ $(document).ready(function() {
 
         // update subset button status
         scatter_buttons.set_subset_button(new_subset.detail.subset_flag);
+
+        // update calculator dropdown to show that it's out of date
+        lof_dropdown_changed({detail: false});
+        dbscan_dropdown_changed({detail: false});
+        silhouette_dropdown_changed({detail: false});
 
         // update change in selection
         if (new_sel[1]) {
