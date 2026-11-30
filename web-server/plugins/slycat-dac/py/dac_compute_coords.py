@@ -1223,7 +1223,10 @@ def compute_silhouette(mds_coords, labels=None, subset=None):
 
     # perform silhouette calculation, using -1 for points not in subset
     silhouette_vals = -np.ones(num_tests)
-    silhouette_subset = silhouette_samples(mds_subset, labels_subset)
-    silhouette_vals[subset_inds] = silhouette_subset
+
+    # check that we have at least two labels (otherwise silhouette score is not applicable)
+    if len(np.unique(labels_subset)) > 1:
+        silhouette_subset = silhouette_samples(mds_subset, labels_subset)
+        silhouette_vals[subset_inds] = silhouette_subset
     
     return silhouette_vals, labels

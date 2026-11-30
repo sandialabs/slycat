@@ -892,7 +892,7 @@ function dbscan_dropdown () {
             error: function ()
         
                 {
-                    dialog.ajax_error ('Server failure: could not compute DSCAN clustering.')("","","");
+                    dialog.ajax_error ('Server failure: could not compute DBSCAN clustering.')("","","");
                 }
     
         });
