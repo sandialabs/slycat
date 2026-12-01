@@ -641,7 +641,7 @@ def register_slycat_plugin(context):
         #                              landmarks=landmarks, 
         #                              use_coordinates=use_PCA_comps)
     
-        # get current mds coords & subet
+        # get current mds coords & subset
         mds_coords = numpy.array(kwargs["mds_coords"])
         subset = numpy.array(kwargs["subset"])
 
