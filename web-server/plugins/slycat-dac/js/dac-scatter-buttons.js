@@ -115,19 +115,16 @@ module.setup = function (sel_color, MAX_NUM_PLOTS, init_subset_flag, init_zoom_f
 
     // set up lof dropdown
     lof_color_by_col = init_lof_values;
-    var init_lof_dropdown_state = init_lof_dropdown_state;
     $("#dac-lof-dropdown").on("click", lof_dropdown);
     module.update_lof_dropdown(init_lof_dropdown_state);
 
     // set up dbscan dropdown
     dbscan_color_by_col = init_dbscan_values;
-    var init_dbscan_dropdown_state = init_dbscan_dropdown_state;
     $("#dac-dbscan-dropdown").on("click", dbscan_dropdown);
     module.update_dbscan_dropdown(init_dbscan_dropdown_state);
 
     // set up silhouette dropdown
     silhouette_color_by_col = init_silhouette_values;
-    var init_silhouette_dropdown_state = init_silhouette_dropdown_state;
     $("#dac-silhouette-dropdown").on("click", silhouette_dropdown);
     module.update_silhouette_dropdown(init_silhouette_dropdown_state);
 
