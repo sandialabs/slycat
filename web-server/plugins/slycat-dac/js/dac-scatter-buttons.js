@@ -944,7 +944,7 @@ function silhouette_dropdown () {
                         dbscan_color_by_col = JSON.parse(result)["dbscan"];
                     }
                     
-                    // set color by pulldown to display dbscan
+                    // set color by pulldown to display silhouette
                     $("#dac-scatter-select").prop("selectedIndex", 3);
                     curr_color_by_sel = -4;
                     curr_color_by_col = silhouette_color_by_col;
