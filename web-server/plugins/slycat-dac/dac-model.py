@@ -656,7 +656,7 @@ def register_slycat_plugin(context):
     # compute dbscan clustering
     def compute_dbscan (database, model, verb, type, command, **kwargs):
 
-        # get current mds coords & subet
+        # get current mds coords & subset
         mds_coords = numpy.array(kwargs["mds_coords"])
         subset = numpy.array(kwargs["subset"])
 
