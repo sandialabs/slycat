@@ -949,7 +949,7 @@ function silhouette_dropdown () {
                     curr_color_by_sel = -4;
                     curr_color_by_col = silhouette_color_by_col;
     
-                    // re-color by dbscan
+                    // re-color by silhouette
                     scatter_plot.update_color(curr_color_by_col);
 
                     // update silhouette dropdown event
