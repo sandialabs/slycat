@@ -86,19 +86,19 @@ class Manager(object):
 
                     cherrypy.log.error(traceback.format_exc())
 
-    def register_directory(self, type, init, user):
+    def register_directory(self, type, init, user, user_groups, groups):
         """Register a new directory type.
 
         Parameters
         ----------
         type: string, required
-          A unique identifier for the new directory type.
+        A unique identifier for the new directory type.
         init: callable, required
-          Called with parameters specified by an adminstrator in the server
-          config.ini to initialize the directory.
+        Called with parameters specified by an adminstrator in the server
+        config.ini to initialize the directory.
         user: callable, required
-          Called with a username to retrieve information about a user.  Must return
-          a dictionary containing user metadata.
+        Called with a username to retrieve information about a user.  Must return
+        a dictionary containing user metadata.
         """
         if type in self.directories:
             cherrypy.log.error(
@@ -107,7 +107,12 @@ class Manager(object):
             )
             raise Exception("Directory type '%s' has already been registered." % type)
 
-        self.directories[type] = {"init": init, "user": user}
+        self.directories[type] = {
+            "init": init,
+            "user": user,
+            "user_groups": user_groups,
+            "groups": groups,
+        }
         cherrypy.log.error("Registered directory '%s'." % type)
 
     def register_marking(self, type, label, badge, page_before=None, page_after=None):
