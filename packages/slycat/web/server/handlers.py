@@ -3203,7 +3203,6 @@ def get_user_groups(search_string: str):
 
     # Convert results to a JSON-compatible structure using the custom encoder,
     # then log the serialized result.
-    # cherrypy.log.error("result %s" % json.loads(json.dumps(results, cls=MyEncoder)))
 
     # If the directory lookup returns no results, log the error and return 404.
     if results is None:
@@ -3213,15 +3212,9 @@ def get_user_groups(search_string: str):
         )
         raise cherrypy.HTTPError(404)
 
-    # Log the final result before returning it.
-    # cherrypy.log.error("result3 %s" % json.loads(json.dumps(results, cls=MyEncoder)))
-
     # Return the results as a JSON-compatible Python object. The json_out tool
     # will serialize this return value to JSON for the HTTP response.
     return json.loads(json.dumps(results, cls=MyEncoder))
-    # Flag whether this record is the signed-in user and a server administrator.
-    # Used by the UI to derive project role without injecting a fake
-    # server_administrators entry onto every project in the projects list.
 
 @cherrypy.tools.json_out(on=True)
 def get_model_statistics(mid):
