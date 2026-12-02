@@ -58,7 +58,9 @@ configuration = {
     "timeout": None,
     "people_base_dn": None,
     "group_base_dn": None,
+    "group_session_timeout": datetime.timedelta(minutes=1000),
 }
+
 
 def init(
     server,
@@ -70,6 +72,7 @@ def init(
     attrlist=["uid", "displayName", "mail"],
     ldapEmail="mail",
     timeout=datetime.timedelta(seconds=5),
+    group_session_timeout=datetime.timedelta(minutes=1000),
 ):
     """
     Initialize the LDAP directory configuration.
@@ -116,6 +119,7 @@ def init(
     configuration["timeout"] = timeout
     configuration["people_base_dn"] = people_base_dn
     configuration["group_base_dn"] = group_base_dn
+    configuration["group_session_timeout"] = group_session_timeout
 
 
 def user(uid):
@@ -396,7 +400,7 @@ def user_groups(uid):
         Raises 500 for unexpected LDAP or runtime errors.
     """
 
-    group_session_timeout = datetime.timedelta(minutes=1000)
+    group_session_timeout = configuration["group_session_timeout"]
 
     if not uid:
         return None
