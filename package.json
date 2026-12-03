@@ -72,7 +72,7 @@
   },
   "devDependencies": {
     "express": "^5.2.1",
-    "http-proxy-middleware": "^4.2.0",
+    "http-proxy-middleware": "^4.2.2",
     "@babel/cli": "^7.13.16",
     "@babel/core": "^7.14.0",
     "@babel/eslint-parser": "^7",
