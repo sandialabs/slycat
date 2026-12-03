@@ -1,4 +1,4 @@
-FROM node:22
+FROM node:24
 # :lts-alpine
 WORKDIR /usr/src/slycat
 RUN git config --global http.sslVerify false
