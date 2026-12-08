@@ -44,6 +44,15 @@ type ManageAccessProps = {
   project: ProjectSnapshot;
 };
 
+type SaveStatus = "idle" | "saving" | "saved" | "error";
+
+const SAVE_STATUS_TEXT: Record<SaveStatus, string> = {
+  idle: "Changes are saved as soon as you confirm them.",
+  saving: "Saving...",
+  saved: "Changes saved.",
+  error: "Your last change was not saved.",
+};
+
 const ManageAccess: React.FC<ManageAccessProps> = ({ project }) => {
   const [acl, setAcl] = useState<ProjectAcl>(() => normalizeAcl(project.acl));
   const [permission, setPermission] = useState<UserPermission>("reader");
@@ -58,6 +67,87 @@ const ManageAccess: React.FC<ManageAccessProps> = ({ project }) => {
   const searchIdRef = useRef(0);
   const [projectConfirm, setProjectConfirm] = useState<ProjectConfirm | null>(null);
   const cancelProjectConfirm = useCallback(() => setProjectConfirm(null), []);
+  const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
+  const saving = saveStatus === "saving";
+  // Set once a change is saved, so closing the dialog reloads the page and the rest of
+  // the page (navbar, Project Details) shows the new access list.
+  const accessChangedRef = useRef(false);
+
+  useEffect(() => {
+    const modal = document.getElementById("slycat-wizard");
+    if (!modal) {
+      return;
+    }
+    const onHidden = () => {
+      if (accessChangedRef.current) {
+        window.location.reload();
+      }
+    };
+    modal.addEventListener("hidden.bs.modal", onHidden);
+    return () => modal.removeEventListener("hidden.bs.modal", onHidden);
+  }, []);
+
+  // Saves one confirmed change. Reads the latest project first and applies the change to
+  // its ACL, so changes another administrator saved since this dialog opened are kept.
+  // Saves run one at a time, so a change confirmed while another is saving builds on it.
+  const saveQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const pendingSavesRef = useRef(0);
+
+  const saveAclChange = (
+    change: (current: ProjectAcl) => ProjectAcl,
+    onSaved?: () => void,
+  ): Promise<void> =>
+    fetch(api_root + "projects/" + encodeURIComponent(project._id), {
+      credentials: "same-origin",
+      cache: "no-store",
+    })
+      .then((response) => {
+        if (!response.ok) {
+          throw new Error(
+            "Couldn't load the latest project access (status " + response.status + ").",
+          );
+        }
+        return response.json();
+      })
+      .then(
+        (latest: ProjectSnapshot) =>
+          new Promise<void>((resolve) => {
+            const next = change(normalizeAcl(latest.acl));
+            client.put_project({
+              pid: project._id,
+              acl: next,
+              success: () => {
+                accessChangedRef.current = true;
+                setAcl(next);
+                if (pendingSavesRef.current === 1) {
+                  setSaveStatus("saved");
+                }
+                onSaved?.();
+                resolve();
+              },
+              error: (request: unknown, status: string, reason_phrase: string) => {
+                setAcl(normalizeAcl(latest.acl));
+                setSaveStatus("error");
+                dialog.ajax_error("Error updating project access.")(request, status, reason_phrase);
+                resolve();
+              },
+            });
+          }),
+      )
+      .catch((error: Error) => {
+        setSaveStatus("error");
+        dialog.dialog({ title: "Error updating project access", message: error.message });
+      });
+
+  const applyAclChange = (change: (current: ProjectAcl) => ProjectAcl, onSaved?: () => void) => {
+    setSaveStatus("saving");
+    pendingSavesRef.current += 1;
+    saveQueueRef.current = saveQueueRef.current
+      .then(() => saveAclChange(change, onSaved))
+      .then(() => {
+        pendingSavesRef.current -= 1;
+      });
+  };
 
   useEffect(() => {
     client.get_user({
@@ -160,8 +250,10 @@ const ManageAccess: React.FC<ManageAccessProps> = ({ project }) => {
               user.name +
               " to the project?  They will have read access to all project data.",
             onOk: () => {
-              setAcl((prev) => addUserToAcl(prev, user.uid, "reader"));
-              setNewUser("");
+              applyAclChange(
+                (current) => addUserToAcl(current, user.uid, "reader"),
+                () => setNewUser(""),
+              );
             },
           });
         }
@@ -173,8 +265,10 @@ const ManageAccess: React.FC<ManageAccessProps> = ({ project }) => {
               user.name +
               " to the project?  They will have read and write access to all project data.",
             onOk: () => {
-              setAcl((prev) => addUserToAcl(prev, user.uid, "writer"));
-              setNewUser("");
+              applyAclChange(
+                (current) => addUserToAcl(current, user.uid, "writer"),
+                () => setNewUser(""),
+              );
             },
           });
         }
@@ -186,8 +280,10 @@ const ManageAccess: React.FC<ManageAccessProps> = ({ project }) => {
               user.name +
               " to the project?  They will have read and write access to all project data, and will be able to add and remove other project members.",
             onOk: () => {
-              setAcl((prev) => addUserToAcl(prev, user.uid, "administrator"));
-              setNewUser("");
+              applyAclChange(
+                (current) => addUserToAcl(current, user.uid, "administrator"),
+                () => setNewUser(""),
+              );
             },
           });
         }
@@ -216,9 +312,12 @@ const ManageAccess: React.FC<ManageAccessProps> = ({ project }) => {
       setProjectConfirm({
         title: "Warning!",
         message:
-          "You are removing yourself as an administrator. If you do this and save changes, you will be unable to access this project.",
+          "You are removing yourself as an administrator. As soon as you confirm, you will be unable to access this project.",
         onOk: () => {
-          setAcl((prev) => removeUserFromAcl(prev, uid));
+          applyAclChange(
+            (current) => removeUserFromAcl(current, uid),
+            () => window.location.reload(),
+          );
         },
       });
       return;
@@ -231,7 +330,7 @@ const ManageAccess: React.FC<ManageAccessProps> = ({ project }) => {
           uid +
           " from the project?  They will no longer have read and write access to all project data.",
         onOk: () => {
-          setAcl((prev) => removeUserFromAcl(prev, uid));
+          applyAclChange((current) => removeUserFromAcl(current, uid));
         },
       });
       return;
@@ -244,7 +343,7 @@ const ManageAccess: React.FC<ManageAccessProps> = ({ project }) => {
           uid +
           " from the project?  They will no longer have read and write access to all project data, and will no longer be able to add and remove other project members.",
         onOk: () => {
-          setAcl((prev) => removeUserFromAcl(prev, uid));
+          applyAclChange((current) => removeUserFromAcl(current, uid));
         },
       });
       return;
@@ -256,7 +355,7 @@ const ManageAccess: React.FC<ManageAccessProps> = ({ project }) => {
         uid +
         " from the project?  They will no longer have read access to all project data.",
       onOk: () => {
-        setAcl((prev) => removeUserFromAcl(prev, uid));
+        applyAclChange((current) => removeUserFromAcl(current, uid));
       },
     });
   };
@@ -270,7 +369,7 @@ const ManageAccess: React.FC<ManageAccessProps> = ({ project }) => {
           name +
           "' from the project?  Members of this group will no longer have read and write access to all project data.",
         onOk: () => {
-          setAcl((prev) => removeMetagroupFromAcl(prev, name));
+          applyAclChange((current) => removeMetagroupFromAcl(current, name));
         },
       });
       return;
@@ -282,7 +381,7 @@ const ManageAccess: React.FC<ManageAccessProps> = ({ project }) => {
         name +
         "' from the project?  Members of this group will no longer have read access to all project data.",
       onOk: () => {
-        setAcl((prev) => removeMetagroupFromAcl(prev, name));
+        applyAclChange((current) => removeMetagroupFromAcl(current, name));
       },
     });
   };
@@ -305,8 +404,10 @@ const ManageAccess: React.FC<ManageAccessProps> = ({ project }) => {
           groupName +
           "' to the project?  Members of this group will have read access to all project data.",
         onOk: () => {
-          setAcl((prev) => addMetagroupToAcl(prev, groupName, "reader"));
-          clearMetagroupSelection();
+          applyAclChange(
+            (current) => addMetagroupToAcl(current, groupName, "reader"),
+            clearMetagroupSelection,
+          );
         },
       });
     }
@@ -318,22 +419,13 @@ const ManageAccess: React.FC<ManageAccessProps> = ({ project }) => {
           groupName +
           "' to the project?  Members of this group will have read and write access to all project data.",
         onOk: () => {
-          setAcl((prev) => addMetagroupToAcl(prev, groupName, "writer"));
-          clearMetagroupSelection();
+          applyAclChange(
+            (current) => addMetagroupToAcl(current, groupName, "writer"),
+            clearMetagroupSelection,
+          );
         },
       });
     }
-  };
-
-  const saveAccess = () => {
-    client.put_project({
-      pid: project._id,
-      acl,
-      success: () => {
-        window.location.reload(true);
-      },
-      error: dialog.ajax_error("Error updating project access."),
-    });
   };
 
   return (
@@ -398,7 +490,7 @@ const ManageAccess: React.FC<ManageAccessProps> = ({ project }) => {
                   <button
                     className="btn btn-sm btn-primary"
                     type="button"
-                    disabled={!newUser.trim()}
+                    disabled={!newUser.trim() || saving}
                     onClick={() => addProjectMember(membersFormRef.current)}
                   >
                     Add
@@ -434,7 +526,7 @@ const ManageAccess: React.FC<ManageAccessProps> = ({ project }) => {
                 onChange={(event) => setMetagroupSearch(event.target.value)}
                 onKeyDown={(event) => {
                   if (event.key === "Enter") {
-                    if (selectedMetagroup) {
+                    if (selectedMetagroup && !saving) {
                       addProjectMetagroup(selectedMetagroup);
                     }
                     event.preventDefault();
@@ -504,7 +596,7 @@ const ManageAccess: React.FC<ManageAccessProps> = ({ project }) => {
                 <button
                   className="btn btn-sm btn-primary"
                   type="button"
-                  disabled={!selectedMetagroup}
+                  disabled={!selectedMetagroup || saving}
                   onClick={() => addProjectMetagroup()}
                 >
                   Add
@@ -520,8 +612,11 @@ const ManageAccess: React.FC<ManageAccessProps> = ({ project }) => {
         </div>
       </div>
       <div className="modal-footer">
-        <button className="btn btn-primary" type="button" onClick={saveAccess}>
-          Save Changes
+        <span className="form-text me-auto my-0" role="status">
+          {SAVE_STATUS_TEXT[saveStatus]}
+        </span>
+        <button className="btn btn-primary" type="button" data-bs-dismiss="modal">
+          Close
         </button>
       </div>
       {projectConfirm ? (
