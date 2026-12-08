@@ -163,6 +163,19 @@ export function changeMetagroupRole(
   return addMetagroupToAcl(acl, name, role);
 }
 
+export const LAST_ADMINISTRATOR_MESSAGE = "A project needs at least one administrator.";
+
+const ROLE_RANK: Record<AclRole, number> = { reader: 1, writer: 2, administrator: 3 };
+
+/** True when moving from one role to the other grants more access. */
+export function isRoleUpgrade(from: AclRole, to: AclRole): boolean {
+  return ROLE_RANK[to] > ROLE_RANK[from];
+}
+
+export function administratorCount(acl: ProjectAcl): number {
+  return acl.administrators.length;
+}
+
 export function permissionDescription(permission: UserPermission): string {
   if (permission === "reader") {
     return "Readers can view all data in a project.";

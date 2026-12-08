@@ -4,7 +4,7 @@
 
 import React from "react";
 import Icon, { type IconName } from "components/Icons/Icon";
-import type { AclRole, AclTableRow } from "./projectAcl";
+import { LAST_ADMINISTRATOR_MESSAGE, type AclRole, type AclTableRow } from "./projectAcl";
 import "./edit-ui.css";
 
 const ROLE_LABEL: Record<AclRole, string> = {
@@ -72,6 +72,10 @@ const ProjectAclTable: React.FC<ProjectAclTableProps> = ({
   pendingRole,
 }) => {
   const colSpan = onRemove ? 3 : 2;
+  // The only administrator can't be removed or given another role, so the project
+  // always keeps someone who can manage access.
+  const administrators = users.filter((row) => row.role === "administrator");
+  const soleAdministrator = administrators.length === 1 ? administrators[0].name : undefined;
 
   const renderRows = (kind: AclRowKind, rows: AclTableRow[]) => {
     if (rows.length === 0) {
@@ -88,6 +92,8 @@ const ProjectAclTable: React.FC<ProjectAclTableProps> = ({
       const fullName = kind === "user" ? userNames[row.name] : undefined;
       const label = fullName || row.name;
       const isPending = pendingRow?.kind === kind && pendingRow?.name === row.name;
+      const locked = kind === "user" && row.name === soleAdministrator;
+      const lockedTitle = locked ? LAST_ADMINISTRATOR_MESSAGE : undefined;
       return (
         <tr
           key={`${kind}-${row.name}`}
@@ -106,21 +112,23 @@ const ProjectAclTable: React.FC<ProjectAclTableProps> = ({
           </td>
           <td>
             {onRoleChange ? (
-              <select
-                className="form-select form-select-sm"
-                aria-label={`Role for ${label}`}
-                value={isPending && pendingRole ? pendingRole : row.role}
-                disabled={disabled}
-                onChange={(event) =>
-                  onRoleChange(kind, row.name, row.role, event.target.value as AclRole)
-                }
-              >
-                {roles.map((role) => (
-                  <option key={role} value={role}>
-                    {ROLE_LABEL[role]}
-                  </option>
-                ))}
-              </select>
+              <span className="d-block" title={lockedTitle}>
+                <select
+                  className="form-select form-select-sm"
+                  aria-label={`Role for ${label}`}
+                  value={isPending && pendingRole ? pendingRole : row.role}
+                  disabled={disabled || locked}
+                  onChange={(event) =>
+                    onRoleChange(kind, row.name, row.role, event.target.value as AclRole)
+                  }
+                >
+                  {roles.map((role) => (
+                    <option key={role} value={role}>
+                      {ROLE_LABEL[role]}
+                    </option>
+                  ))}
+                </select>
+              </span>
             ) : (
               <IconLabel type={ROLE_ICON[row.role]} title={ROLE_LABEL[row.role]}>
                 {ROLE_LABEL[row.role]}
@@ -129,16 +137,18 @@ const ProjectAclTable: React.FC<ProjectAclTableProps> = ({
           </td>
           {onRemove ? (
             <td className="text-end">
-              <button
-                type="button"
-                className="btn btn-sm btn-outline-danger"
-                title={`Remove ${label} as ${REMOVE_AS[row.role]}`}
-                disabled={disabled}
-                onClick={() => onRemove(kind, row.name, row.role)}
-              >
-                <Icon type="trash-can" title={`Remove ${label}`} />
-                <span className="visually-hidden">Remove {label}</span>
-              </button>
+              <span className="d-inline-block" title={lockedTitle}>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-outline-danger"
+                  title={locked ? undefined : `Remove ${label} as ${REMOVE_AS[row.role]}`}
+                  disabled={disabled || locked}
+                  onClick={() => onRemove(kind, row.name, row.role)}
+                >
+                  <Icon type="trash-can" title={`Remove ${label}`} />
+                  <span className="visually-hidden">Remove {label}</span>
+                </button>
+              </span>
             </td>
           ) : null}
         </tr>

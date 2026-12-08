@@ -14,8 +14,11 @@ import {
   aclUserRows,
   addMetagroupToAcl,
   addUserToAcl,
+  administratorCount,
   changeMetagroupRole,
   changeUserRole,
+  isRoleUpgrade,
+  LAST_ADMINISTRATOR_MESSAGE,
   metagroupPermissionDescription,
   normalizeAcl,
   permissionDescription,
@@ -86,6 +89,12 @@ const METAGROUP_ACCESS_REMOVED: Record<AclRole, string> = {
   writer: "Members of this group will no longer have read and write access to all project data.",
   administrator: "",
 };
+
+// Shown when a change gives someone access, or more access than they had.
+const USER_NEED_TO_KNOW =
+  "You must ensure that they have a need-to-know for access to all project data.";
+const METAGROUP_NEED_TO_KNOW =
+  "You must ensure that every member of this group has a need-to-know for access to all project data.";
 
 /** A change waiting for confirmation in the dialog's footer. */
 type PendingChange = {
@@ -163,6 +172,21 @@ const ManageAccess: React.FC<ManageAccessProps> = ({ project }) => {
         (latest: ProjectSnapshot) =>
           new Promise<void>((resolve) => {
             const next = change(normalizeAcl(latest.acl));
+            // The database rejects a project with no administrators, but the server reports
+            // only a generic error, so check the latest ACL here and explain instead. This
+            // catches changes another administrator made since this dialog opened.
+            if (administratorCount(next) === 0) {
+              setAcl(normalizeAcl(latest.acl));
+              setSaveStatus("error");
+              dialog.dialog({
+                title: "Change not saved",
+                message:
+                  LAST_ADMINISTRATOR_MESSAGE +
+                  " Access to this project changed since you opened this dialog, and this change would leave it with none.",
+              });
+              resolve();
+              return;
+            }
             client.put_project({
               pid: project._id,
               acl: next,
@@ -326,7 +350,7 @@ const ManageAccess: React.FC<ManageAccessProps> = ({ project }) => {
           user.name && user.name !== user.uid ? user.name + " (" + user.uid + ")" : user.uid;
         setPendingChange({
           question: "Add " + label + " as " + ROLE_LABEL[role] + "?",
-          detail: USER_ACCESS[role],
+          detail: USER_ACCESS[role] + " " + USER_NEED_TO_KNOW,
           actionLabel: "Add",
           onConfirm: () =>
             applyAclChange(
@@ -408,7 +432,9 @@ const ManageAccess: React.FC<ManageAccessProps> = ({ project }) => {
           " to " +
           ROLE_LABEL[to] +
           "?",
-        detail: METAGROUP_ACCESS[to],
+        detail: isRoleUpgrade(from, to)
+          ? METAGROUP_ACCESS[to] + " " + METAGROUP_NEED_TO_KNOW
+          : METAGROUP_ACCESS[to],
         actionLabel: "Change role",
         row,
         previewRole: to,
@@ -439,7 +465,7 @@ const ManageAccess: React.FC<ManageAccessProps> = ({ project }) => {
     setPendingChange({
       question:
         "Change " + userLabel(name) + " from " + ROLE_LABEL[from] + " to " + ROLE_LABEL[to] + "?",
-      detail: USER_ACCESS[to],
+      detail: isRoleUpgrade(from, to) ? USER_ACCESS[to] + " " + USER_NEED_TO_KNOW : USER_ACCESS[to],
       actionLabel: "Change role",
       row,
       previewRole: to,
@@ -460,7 +486,7 @@ const ManageAccess: React.FC<ManageAccessProps> = ({ project }) => {
     const role = metagroupPermission;
     setPendingChange({
       question: "Add metagroup '" + groupName + "' as " + ROLE_LABEL[role] + "?",
-      detail: METAGROUP_ACCESS[role],
+      detail: METAGROUP_ACCESS[role] + " " + METAGROUP_NEED_TO_KNOW,
       actionLabel: "Add",
       onConfirm: () =>
         applyAclChange(
