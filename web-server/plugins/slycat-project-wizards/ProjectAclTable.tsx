@@ -25,91 +25,151 @@ const REMOVE_AS: Record<AclRole, string> = {
   reader: "a reader",
 };
 
+const USER_ROLES: AclRole[] = ["reader", "writer", "administrator"];
+const METAGROUP_ROLES: AclRole[] = ["reader", "writer"];
+
 export const ACL_USERS_LABEL = "Individual Users";
 export const ACL_METAGROUPS_LABEL = "Metagroups";
 export const ACL_TABLE_LABEL = "Assigned Users and Metagroups";
 
-type AclRowKind = "user" | "group";
+export type AclRowKind = "user" | "group";
 
 type ProjectAclTableProps = {
-  title: string;
-  kind: AclRowKind;
-  rows: AclTableRow[];
-  removable?: boolean;
-  onRemove?: (name: string, role: AclRole) => void;
+  users: AclTableRow[];
+  groups: AclTableRow[];
+  /** Full names by user id. Users without an entry show their id alone. */
+  userNames?: Record<string, string>;
+  /** When given, each row gets a role dropdown. */
+  onRoleChange?: (kind: AclRowKind, name: string, from: AclRole, to: AclRole) => void;
+  /** When given, each row gets a remove button. */
+  onRemove?: (kind: AclRowKind, name: string, role: AclRole) => void;
+  disabled?: boolean;
+  /** A row whose change is waiting for confirmation; it is highlighted. */
+  pendingRow?: { kind: AclRowKind; name: string };
+  /** The role to show in the pending row's dropdown until the change is confirmed. */
+  pendingRole?: AclRole;
 };
 
-const IconLabel: React.FC<{ type: IconName; title: string; label: string }> = ({
+const IconLabel: React.FC<{ type: IconName; title: string; children: React.ReactNode }> = ({
   type,
   title,
-  label,
+  children,
 }) => (
-  <span className="d-inline-flex align-items-center gap-2">
+  <span className="d-inline-flex align-items-center gap-2 mw-100">
     <Icon type={type} title={title} className="edit-project-acl-icon" />
-    <span>{label}</span>
+    <span className="text-truncate">{children}</span>
   </span>
 );
 
 const ProjectAclTable: React.FC<ProjectAclTableProps> = ({
-  title,
-  kind,
-  rows,
-  removable = false,
+  users,
+  groups,
+  userNames = {},
+  onRoleChange,
   onRemove,
+  disabled = false,
+  pendingRow,
+  pendingRole,
 }) => {
-  const colSpan = removable ? 3 : 2;
-  const nameIcon: IconName = kind === "user" ? "user" : "users-three";
-  const nameTitle = kind === "user" ? "User" : "Metagroup";
+  const colSpan = onRemove ? 3 : 2;
+
+  const renderRows = (kind: AclRowKind, rows: AclTableRow[]) => {
+    if (rows.length === 0) {
+      return (
+        <tr>
+          <td colSpan={colSpan} className="text-muted">
+            None assigned
+          </td>
+        </tr>
+      );
+    }
+    const roles = kind === "user" ? USER_ROLES : METAGROUP_ROLES;
+    return rows.map((row) => {
+      const fullName = kind === "user" ? userNames[row.name] : undefined;
+      const label = fullName || row.name;
+      const isPending = pendingRow?.kind === kind && pendingRow?.name === row.name;
+      return (
+        <tr
+          key={`${kind}-${row.name}`}
+          className={isPending ? "edit-project-acl-pending" : undefined}
+        >
+          <td>
+            <IconLabel
+              type={kind === "user" ? "user" : "users-three"}
+              title={kind === "user" ? "User" : "Metagroup"}
+            >
+              {label}
+              {fullName && fullName !== row.name ? (
+                <span className="text-muted ms-2">{row.name}</span>
+              ) : null}
+            </IconLabel>
+          </td>
+          <td>
+            {onRoleChange ? (
+              <select
+                className="form-select form-select-sm"
+                aria-label={`Role for ${label}`}
+                value={isPending && pendingRole ? pendingRole : row.role}
+                disabled={disabled}
+                onChange={(event) =>
+                  onRoleChange(kind, row.name, row.role, event.target.value as AclRole)
+                }
+              >
+                {roles.map((role) => (
+                  <option key={role} value={role}>
+                    {ROLE_LABEL[role]}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <IconLabel type={ROLE_ICON[row.role]} title={ROLE_LABEL[row.role]}>
+                {ROLE_LABEL[row.role]}
+              </IconLabel>
+            )}
+          </td>
+          {onRemove ? (
+            <td className="text-end">
+              <button
+                type="button"
+                className="btn btn-sm btn-outline-danger"
+                title={`Remove ${label} as ${REMOVE_AS[row.role]}`}
+                disabled={disabled}
+                onClick={() => onRemove(kind, row.name, row.role)}
+              >
+                <Icon type="trash-can" title={`Remove ${label}`} />
+                <span className="visually-hidden">Remove {label}</span>
+              </button>
+            </td>
+          ) : null}
+        </tr>
+      );
+    });
+  };
 
   return (
     <div className="table-responsive edit-project-acl-table-wrap">
       <table
         className="table table-sm table-hover align-middle mb-0 edit-project-acl-table"
-        aria-label={title}
+        aria-label={ACL_TABLE_LABEL}
       >
-        <thead>
-          <tr className="table-light">
-            <th scope="col" colSpan={colSpan}>
-              {title}
+        <colgroup>
+          <col />
+          <col className="edit-project-acl-role-col" />
+          {onRemove ? <col className="edit-project-acl-remove-col" /> : null}
+        </colgroup>
+        <tbody>
+          <tr className="table-light edit-project-acl-section">
+            <th scope="colgroup" colSpan={colSpan}>
+              {ACL_USERS_LABEL}
             </th>
           </tr>
-        </thead>
-        <tbody>
-          {rows.length === 0 ? (
-            <tr>
-              <td colSpan={colSpan} className="text-muted">
-                None assigned
-              </td>
-            </tr>
-          ) : (
-            rows.map((row) => (
-              <tr key={`${kind}-${row.role}-${row.name}`}>
-                <td>
-                  <IconLabel type={nameIcon} title={nameTitle} label={row.name} />
-                </td>
-                <td>
-                  <IconLabel
-                    type={ROLE_ICON[row.role]}
-                    title={ROLE_LABEL[row.role]}
-                    label={ROLE_LABEL[row.role]}
-                  />
-                </td>
-                {removable ? (
-                  <td className="text-end">
-                    <button
-                      type="button"
-                      className="btn btn-sm btn-outline-danger"
-                      title={`Remove ${row.name} as ${REMOVE_AS[row.role]}`}
-                      onClick={() => onRemove?.(row.name, row.role)}
-                    >
-                      <Icon type="trash-can" title={`Remove ${row.name}`} />
-                      <span className="visually-hidden">Remove {row.name}</span>
-                    </button>
-                  </td>
-                ) : null}
-              </tr>
-            ))
-          )}
+          {renderRows("user", users)}
+          <tr className="table-light edit-project-acl-section">
+            <th scope="colgroup" colSpan={colSpan}>
+              {ACL_METAGROUPS_LABEL}
+            </th>
+          </tr>
+          {renderRows("group", groups)}
         </tbody>
       </table>
     </div>

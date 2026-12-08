@@ -3,17 +3,9 @@
  retains certain rights in this software. */
 
 import React from "react";
-import ProjectAclTable, {
-  ACL_METAGROUPS_LABEL,
-  ACL_TABLE_LABEL,
-  ACL_USERS_LABEL,
-} from "./ProjectAclTable";
-import {
-  aclMetagroupRows,
-  aclUserRows,
-  normalizeAcl,
-  type ProjectSnapshot,
-} from "./projectAcl";
+import ProjectAclTable, { ACL_TABLE_LABEL } from "./ProjectAclTable";
+import { aclMetagroupRows, aclUserRows, normalizeAcl, type ProjectSnapshot } from "./projectAcl";
+import useUserNames from "./useUserNames";
 
 type ProjectDetailsProps = {
   project: ProjectSnapshot;
@@ -21,12 +13,19 @@ type ProjectDetailsProps = {
 
 const ProjectDetails: React.FC<ProjectDetailsProps> = ({ project }) => {
   const acl = normalizeAcl(project.acl);
+  const userRows = aclUserRows(acl);
+  const userNames = useUserNames(userRows.map((row) => row.name));
 
   return (
     <>
       <div className="modal-header">
         <h3 className="modal-title">Project Details</h3>
-        <button type="button" className="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        <button
+          type="button"
+          className="btn-close"
+          data-bs-dismiss="modal"
+          aria-label="Close"
+        ></button>
       </div>
       <div className="modal-body">
         <div className="card mb-3">
@@ -51,17 +50,10 @@ const ProjectDetails: React.FC<ProjectDetailsProps> = ({ project }) => {
           </div>
           <div className="card-body">
             <ProjectAclTable
-              title={ACL_USERS_LABEL}
-              kind="user"
-              rows={aclUserRows(acl)}
+              users={userRows}
+              groups={aclMetagroupRows(acl)}
+              userNames={userNames}
             />
-            <div className="mt-3">
-              <ProjectAclTable
-                title={ACL_METAGROUPS_LABEL}
-                kind="group"
-                rows={aclMetagroupRows(acl)}
-              />
-            </div>
           </div>
         </div>
       </div>

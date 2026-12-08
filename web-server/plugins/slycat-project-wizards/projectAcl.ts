@@ -143,6 +143,26 @@ export function addMetagroupToAcl(
   return next;
 }
 
+/** Changes an existing user's role. Leaves the ACL unchanged if the user is not in it. */
+export function changeUserRole(acl: ProjectAcl, uid: string, role: UserPermission): ProjectAcl {
+  if (!aclUserRows(acl).some((row) => row.name === uid)) {
+    return acl;
+  }
+  return addUserToAcl(acl, uid, role);
+}
+
+/** Changes an existing metagroup's role. Leaves the ACL unchanged if the group is not in it. */
+export function changeMetagroupRole(
+  acl: ProjectAcl,
+  name: string,
+  role: MetagroupPermission,
+): ProjectAcl {
+  if (!aclMetagroupRows(acl).some((row) => row.name === name)) {
+    return acl;
+  }
+  return addMetagroupToAcl(acl, name, role);
+}
+
 export function permissionDescription(permission: UserPermission): string {
   if (permission === "reader") {
     return "Readers can view all data in a project.";

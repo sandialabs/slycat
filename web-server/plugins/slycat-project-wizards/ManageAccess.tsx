@@ -8,13 +8,14 @@ import * as dialog from "js/slycat-dialog";
 import { SLYCAT_AUTH_LABELS } from "utils/ui-labels";
 import api_root from "js/slycat-api-root";
 import "./edit-ui.css";
-import ProjectAclTable, { ACL_METAGROUPS_LABEL, ACL_USERS_LABEL } from "./ProjectAclTable";
-import ProjectConfirmDialog, { type ProjectConfirm } from "./ProjectConfirmDialog";
+import ProjectAclTable, { type AclRowKind } from "./ProjectAclTable";
 import {
   aclMetagroupRows,
   aclUserRows,
   addMetagroupToAcl,
   addUserToAcl,
+  changeMetagroupRole,
+  changeUserRole,
   metagroupPermissionDescription,
   normalizeAcl,
   permissionDescription,
@@ -26,6 +27,7 @@ import {
   type ProjectSnapshot,
   type UserPermission,
 } from "./projectAcl";
+import useUserNames from "./useUserNames";
 
 const METAGROUP_SEARCH_DEBOUNCE_MS = 800;
 
@@ -53,6 +55,51 @@ const SAVE_STATUS_TEXT: Record<SaveStatus, string> = {
   error: "Your last change was not saved.",
 };
 
+const ROLE_LABEL: Record<AclRole, string> = {
+  administrator: "Administrator",
+  writer: "Writer",
+  reader: "Reader",
+};
+
+const USER_ACCESS: Record<AclRole, string> = {
+  reader: "They will have read access to all project data.",
+  writer: "They will have read and write access to all project data.",
+  administrator:
+    "They will have read and write access to all project data, and will be able to add and remove other project members.",
+};
+
+const USER_ACCESS_REMOVED: Record<AclRole, string> = {
+  reader: "They will no longer have read access to all project data.",
+  writer: "They will no longer have read and write access to all project data.",
+  administrator:
+    "They will no longer have read and write access to all project data, and will no longer be able to add and remove other project members.",
+};
+
+const METAGROUP_ACCESS: Record<AclRole, string> = {
+  reader: "Members of this group will have read access to all project data.",
+  writer: "Members of this group will have read and write access to all project data.",
+  administrator: "",
+};
+
+const METAGROUP_ACCESS_REMOVED: Record<AclRole, string> = {
+  reader: "Members of this group will no longer have read access to all project data.",
+  writer: "Members of this group will no longer have read and write access to all project data.",
+  administrator: "",
+};
+
+/** A change waiting for confirmation in the dialog's footer. */
+type PendingChange = {
+  question: string;
+  detail: string;
+  actionLabel: string;
+  danger?: boolean;
+  /** The table row the change applies to, highlighted while it waits. */
+  row?: { kind: AclRowKind; name: string };
+  /** For a role change, the role shown in that row's dropdown while it waits. */
+  previewRole?: AclRole;
+  onConfirm: () => void;
+};
+
 const ManageAccess: React.FC<ManageAccessProps> = ({ project }) => {
   const [acl, setAcl] = useState<ProjectAcl>(() => normalizeAcl(project.acl));
   const [permission, setPermission] = useState<UserPermission>("reader");
@@ -65,8 +112,11 @@ const ManageAccess: React.FC<ManageAccessProps> = ({ project }) => {
   const [selectedMetagroup, setSelectedMetagroup] = useState<MetagroupSearchResult | null>(null);
   const membersFormRef = useRef<HTMLFormElement>(null);
   const searchIdRef = useRef(0);
-  const [projectConfirm, setProjectConfirm] = useState<ProjectConfirm | null>(null);
-  const cancelProjectConfirm = useCallback(() => setProjectConfirm(null), []);
+  const [pendingChange, setPendingChange] = useState<PendingChange | null>(null);
+  const cancelPendingChange = useCallback(() => setPendingChange(null), []);
+  const confirmButtonRef = useRef<HTMLButtonElement>(null);
+  const userRows = aclUserRows(acl);
+  const userNames = useUserNames(userRows.map((row) => row.name));
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
   const saving = saveStatus === "saving";
   // Set once a change is saved, so closing the dialog reloads the page and the rest of
@@ -229,6 +279,35 @@ const ManageAccess: React.FC<ManageAccessProps> = ({ project }) => {
     return "";
   })();
 
+  const confirmPendingChange = () => {
+    const change = pendingChange;
+    setPendingChange(null);
+    change?.onConfirm();
+  };
+
+  // While a change waits for confirmation: focus its button, and let Escape cancel the
+  // change instead of closing the whole dialog.
+  useEffect(() => {
+    if (!pendingChange) {
+      return;
+    }
+    confirmButtonRef.current?.focus();
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.stopPropagation();
+        event.preventDefault();
+        setPendingChange(null);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [pendingChange]);
+
+  const userLabel = (uid: string) => {
+    const name = userNames[uid];
+    return name && name !== uid ? name + " (" + uid + ")" : uid;
+  };
+
   const addProjectMember = (formElement: HTMLFormElement | null) => {
     if (!formElement) {
       return;
@@ -239,54 +318,22 @@ const ManageAccess: React.FC<ManageAccessProps> = ({ project }) => {
     }
     formElement.classList.remove("was-validated");
 
+    const role = permission;
     client.get_user({
       uid: newUser,
       success: (user: { uid: string; name: string }) => {
-        if (permission === "reader") {
-          setProjectConfirm({
-            title: "Add Project Reader",
-            message:
-              "Add " +
-              user.name +
-              " to the project?  They will have read access to all project data.",
-            onOk: () => {
-              applyAclChange(
-                (current) => addUserToAcl(current, user.uid, "reader"),
-                () => setNewUser(""),
-              );
-            },
-          });
-        }
-        if (permission === "writer") {
-          setProjectConfirm({
-            title: "Add Project Writer",
-            message:
-              "Add " +
-              user.name +
-              " to the project?  They will have read and write access to all project data.",
-            onOk: () => {
-              applyAclChange(
-                (current) => addUserToAcl(current, user.uid, "writer"),
-                () => setNewUser(""),
-              );
-            },
-          });
-        }
-        if (permission === "administrator") {
-          setProjectConfirm({
-            title: "Add Project Administrator",
-            message:
-              "Add " +
-              user.name +
-              " to the project?  They will have read and write access to all project data, and will be able to add and remove other project members.",
-            onOk: () => {
-              applyAclChange(
-                (current) => addUserToAcl(current, user.uid, "administrator"),
-                () => setNewUser(""),
-              );
-            },
-          });
-        }
+        const label =
+          user.name && user.name !== user.uid ? user.name + " (" + user.uid + ")" : user.uid;
+        setPendingChange({
+          question: "Add " + label + " as " + ROLE_LABEL[role] + "?",
+          detail: USER_ACCESS[role],
+          actionLabel: "Add",
+          onConfirm: () =>
+            applyAclChange(
+              (current) => addUserToAcl(current, user.uid, role),
+              () => setNewUser(""),
+            ),
+        });
       },
       error: (request: { status: number }, _status: string, reason_phrase: string) => {
         if (request.status == 404) {
@@ -307,82 +354,96 @@ const ManageAccess: React.FC<ManageAccessProps> = ({ project }) => {
     });
   };
 
-  const removeProjectMember = (uid: string, role: UserPermission) => {
-    if (currentUser.uid === uid) {
-      setProjectConfirm({
-        title: "Warning!",
-        message:
-          "You are removing yourself as an administrator. As soon as you confirm, you will be unable to access this project.",
-        onOk: () => {
+  const removeAclRow = (kind: AclRowKind, name: string, role: AclRole) => {
+    const row = { kind, name };
+    if (kind === "group") {
+      setPendingChange({
+        question: "Remove metagroup '" + name + "'?",
+        detail: METAGROUP_ACCESS_REMOVED[role],
+        actionLabel: "Remove",
+        danger: true,
+        row,
+        onConfirm: () => applyAclChange((current) => removeMetagroupFromAcl(current, name)),
+      });
+      return;
+    }
+    if (currentUser.uid === name) {
+      setPendingChange({
+        question: "Remove yourself from this project?",
+        detail: "As soon as you confirm, you will be unable to access this project.",
+        actionLabel: "Remove",
+        danger: true,
+        row,
+        onConfirm: () =>
           applyAclChange(
-            (current) => removeUserFromAcl(current, uid),
+            (current) => removeUserFromAcl(current, name),
             () => window.location.reload(),
-          );
-        },
+          ),
       });
       return;
     }
-    if (role === "writer") {
-      setProjectConfirm({
-        title: "Remove Project Writer",
-        message:
-          "Remove " +
-          uid +
-          " from the project?  They will no longer have read and write access to all project data.",
-        onOk: () => {
-          applyAclChange((current) => removeUserFromAcl(current, uid));
-        },
-      });
-      return;
-    }
-    if (role === "administrator") {
-      setProjectConfirm({
-        title: "Remove Project Administrator",
-        message:
-          "Remove " +
-          uid +
-          " from the project?  They will no longer have read and write access to all project data, and will no longer be able to add and remove other project members.",
-        onOk: () => {
-          applyAclChange((current) => removeUserFromAcl(current, uid));
-        },
-      });
-      return;
-    }
-    setProjectConfirm({
-      title: "Remove Project Reader",
-      message:
-        "Remove " +
-        uid +
-        " from the project?  They will no longer have read access to all project data.",
-      onOk: () => {
-        applyAclChange((current) => removeUserFromAcl(current, uid));
-      },
+    setPendingChange({
+      question: "Remove " + userLabel(name) + "?",
+      detail: USER_ACCESS_REMOVED[role],
+      actionLabel: "Remove",
+      danger: true,
+      row,
+      onConfirm: () => applyAclChange((current) => removeUserFromAcl(current, name)),
     });
   };
 
-  const removeProjectMetagroup = (name: string, role: AclRole) => {
-    if (role === "writer") {
-      setProjectConfirm({
-        title: "Remove Project Writer Metagroup",
-        message:
-          "Remove metagroup '" +
+  const changeAclRole = (kind: AclRowKind, name: string, from: AclRole, to: AclRole) => {
+    if (from === to) {
+      setPendingChange(null);
+      return;
+    }
+    const row = { kind, name };
+    if (kind === "group") {
+      setPendingChange({
+        question:
+          "Change metagroup '" +
           name +
-          "' from the project?  Members of this group will no longer have read and write access to all project data.",
-        onOk: () => {
-          applyAclChange((current) => removeMetagroupFromAcl(current, name));
-        },
+          "' from " +
+          ROLE_LABEL[from] +
+          " to " +
+          ROLE_LABEL[to] +
+          "?",
+        detail: METAGROUP_ACCESS[to],
+        actionLabel: "Change role",
+        row,
+        previewRole: to,
+        onConfirm: () =>
+          applyAclChange((current) =>
+            changeMetagroupRole(current, name, to as MetagroupPermission),
+          ),
       });
       return;
     }
-    setProjectConfirm({
-      title: "Remove Project Reader Metagroup",
-      message:
-        "Remove metagroup '" +
-        name +
-        "' from the project?  Members of this group will no longer have read access to all project data.",
-      onOk: () => {
-        applyAclChange((current) => removeMetagroupFromAcl(current, name));
-      },
+    if (currentUser.uid === name && from === "administrator") {
+      setPendingChange({
+        question: "Change your own role to " + ROLE_LABEL[to] + "?",
+        detail:
+          "As soon as you confirm, you will no longer be able to manage access to this project.",
+        actionLabel: "Change role",
+        danger: true,
+        row,
+        previewRole: to,
+        onConfirm: () =>
+          applyAclChange(
+            (current) => changeUserRole(current, name, to),
+            () => window.location.reload(),
+          ),
+      });
+      return;
+    }
+    setPendingChange({
+      question:
+        "Change " + userLabel(name) + " from " + ROLE_LABEL[from] + " to " + ROLE_LABEL[to] + "?",
+      detail: USER_ACCESS[to],
+      actionLabel: "Change role",
+      row,
+      previewRole: to,
+      onConfirm: () => applyAclChange((current) => changeUserRole(current, name, to)),
     });
   };
 
@@ -396,36 +457,17 @@ const ManageAccess: React.FC<ManageAccessProps> = ({ project }) => {
       return;
     }
     const groupName = group.name;
-    if (metagroupPermission === "reader") {
-      setProjectConfirm({
-        title: "Add Project Reader Metagroup",
-        message:
-          "Add metagroup '" +
-          groupName +
-          "' to the project?  Members of this group will have read access to all project data.",
-        onOk: () => {
-          applyAclChange(
-            (current) => addMetagroupToAcl(current, groupName, "reader"),
-            clearMetagroupSelection,
-          );
-        },
-      });
-    }
-    if (metagroupPermission === "writer") {
-      setProjectConfirm({
-        title: "Add Project Writer Metagroup",
-        message:
-          "Add metagroup '" +
-          groupName +
-          "' to the project?  Members of this group will have read and write access to all project data.",
-        onOk: () => {
-          applyAclChange(
-            (current) => addMetagroupToAcl(current, groupName, "writer"),
-            clearMetagroupSelection,
-          );
-        },
-      });
-    }
+    const role = metagroupPermission;
+    setPendingChange({
+      question: "Add metagroup '" + groupName + "' as " + ROLE_LABEL[role] + "?",
+      detail: METAGROUP_ACCESS[role],
+      actionLabel: "Add",
+      onConfirm: () =>
+        applyAclChange(
+          (current) => addMetagroupToAcl(current, groupName, role),
+          clearMetagroupSelection,
+        ),
+    });
   };
 
   return (
@@ -441,13 +483,16 @@ const ManageAccess: React.FC<ManageAccessProps> = ({ project }) => {
       </div>
       <div className="modal-body">
         <div className="edit-project-content mt-2 mb-2 mx-3">
-          <div className="mb-3">
+          <div className="mb-4">
             <ProjectAclTable
-              title={ACL_USERS_LABEL}
-              kind="user"
-              rows={aclUserRows(acl)}
-              removable
-              onRemove={removeProjectMember}
+              users={userRows}
+              groups={aclMetagroupRows(acl)}
+              userNames={userNames}
+              onRoleChange={changeAclRole}
+              onRemove={removeAclRow}
+              disabled={saving}
+              pendingRow={pendingChange?.row}
+              pendingRole={pendingChange?.previewRole}
             />
           </div>
 
@@ -504,16 +549,6 @@ const ManageAccess: React.FC<ManageAccessProps> = ({ project }) => {
           </div>
 
           <hr className="my-4" />
-
-          <div className="mb-3">
-            <ProjectAclTable
-              title={ACL_METAGROUPS_LABEL}
-              kind="group"
-              rows={aclMetagroupRows(acl)}
-              removable
-              onRemove={removeProjectMetagroup}
-            />
-          </div>
 
           <div className="mb-3">
             <div className="mb-2">
@@ -611,17 +646,33 @@ const ManageAccess: React.FC<ManageAccessProps> = ({ project }) => {
           </div>
         </div>
       </div>
-      <div className="modal-footer">
-        <span className="form-text me-auto my-0" role="status">
-          {SAVE_STATUS_TEXT[saveStatus]}
-        </span>
-        <button className="btn btn-primary" type="button" data-bs-dismiss="modal">
-          Close
-        </button>
-      </div>
-      {projectConfirm ? (
-        <ProjectConfirmDialog confirm={projectConfirm} onCancel={cancelProjectConfirm} />
-      ) : null}
+      {pendingChange ? (
+        <div key="confirm-bar" className="modal-footer edit-project-confirm-bar">
+          <p className="edit-project-confirm-text mb-0" role="alert">
+            <strong>{pendingChange.question}</strong> {pendingChange.detail}
+          </p>
+          <button className="btn btn-secondary" type="button" onClick={cancelPendingChange}>
+            Cancel
+          </button>
+          <button
+            ref={confirmButtonRef}
+            className={`btn ${pendingChange.danger ? "btn-danger" : "btn-primary"}`}
+            type="button"
+            onClick={confirmPendingChange}
+          >
+            {pendingChange.actionLabel}
+          </button>
+        </div>
+      ) : (
+        <div key="status-bar" className="modal-footer">
+          <span className="form-text me-auto my-0" role="status">
+            {SAVE_STATUS_TEXT[saveStatus]}
+          </span>
+          <button className="btn btn-primary" type="button" data-bs-dismiss="modal">
+            Close
+          </button>
+        </div>
+      )}
     </>
   );
 };
