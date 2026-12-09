@@ -163,6 +163,7 @@ def user(uid):
                 # Import ldap lazily so the module can be loaded in environments
                 # where LDAP support may not be installed until this function is used.
                 import ldap
+                from ldap.filter import escape_filter_chars
 
                 trace_level = 0  # 0=quiet, 1=verbose, 2=veryVerbose
 
@@ -183,10 +184,11 @@ def user(uid):
                 )  # Empty strings may be accepted for anonymous bind.
 
                 # Search one level below the configured base DN for the requested uid.
+                # Escape the uid so characters such as * and ( match literally.
                 result = connection.search_s(
                     configuration["base"],
                     ldap.SCOPE_ONELEVEL,
-                    "uid=%s" % uid,
+                    "uid=%s" % escape_filter_chars(uid),
                     configuration["attrlist"],
                 )
 
@@ -219,6 +221,11 @@ def user(uid):
                     "cherrypy.HTTPError 404 %s" % e.message,
                 )
                 raise cherrypy.HTTPError(404)
+
+            except cherrypy.HTTPError:
+                # Pass on the 404 raised above when the uid isn't found, instead of
+                # turning it into a 500 below.
+                raise
 
             except:
                 # Log the complete traceback for diagnosis and convert the error
