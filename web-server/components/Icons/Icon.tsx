@@ -55,6 +55,7 @@ import { faWindowMinimize } from "@fortawesome/free-regular-svg-icons/faWindowMi
  */
 import {
   PiEye,
+  PiMagnifyingGlass,
   PiPencilSimple,
   PiRulerBold,
   PiShieldCheck,
@@ -104,6 +105,7 @@ export const ICON_NAME_MAP = {
   "shield-check": { library: "react-icons", component: PiShieldCheck },
   "pencil-simple": { library: "react-icons", component: PiPencilSimple },
   eye: { library: "react-icons", component: PiEye },
+  "magnifying-glass": { library: "react-icons", component: PiMagnifyingGlass },
 } satisfies Record<string, IconMapEntry>;
 
 export type IconName = keyof typeof ICON_NAME_MAP;

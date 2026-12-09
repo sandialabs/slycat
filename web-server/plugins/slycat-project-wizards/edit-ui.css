@@ -69,68 +69,45 @@
   --bs-btn-active-shadow: none;
 }
 
-.edit-project-metagroups-table-wrap {
-  /* Compact lookup rows are 1.75em tall. Show the header plus 3.5 results;
-     the clipped half-row makes it obvious there is more to scroll. */
-  --edit-project-metagroup-row-height: 1.75em;
-  max-height: calc(var(--edit-project-metagroup-row-height) * 4.5 + 2px);
+/* The add search shows a magnifying glass inside the field, on the left. */
+.edit-project-search-field .form-control {
+  padding-left: 2.25rem;
+}
+
+.edit-project-search-icon {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  left: 0.75rem;
+  width: 1.1em;
+  height: 1.1em;
+  color: var(--bs-secondary-color);
+  pointer-events: none;
+}
+
+/* Matches for the add search, listed under the field: about eight rows, then scroll. */
+.edit-project-search-results {
+  max-height: 18em;
   overflow-y: auto;
-  border: 1px solid #ddd;
 }
 
-.edit-project-metagroups-table {
-  width: 100%;
-  margin-bottom: 0;
-  border-collapse: collapse;
+/* The picked user or metagroup, waiting for a role before it is added. It confirms the add,
+   so it uses the same colour as the confirmation bar in the footer. */
+.edit-project-pick {
+  border: 1px solid #f0d58c;
+  background-color: #fff8e1;
+  border-radius: var(--bs-border-radius);
+  padding: 0.6rem 0.75rem;
 }
 
-.edit-project-metagroups-table thead th {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  background-color: #fff;
-  border-bottom: 1px solid #ddd;
-  padding: 0.15rem 0.5rem;
-  text-align: left;
-  font-weight: 500;
+.edit-project-pick-text {
+  font-size: 0.875em;
 }
 
-.edit-project-metagroups-table tbody td {
-  padding: 0.15rem 0.5rem;
-  text-align: left;
-}
-
-.edit-project-metagroups-table .members-col {
-  width: 1%;
-  white-space: nowrap;
-  text-align: right;
-}
-
-.edit-project-metagroups-table thead th.members-col .members-box {
-  display: inline-block;
-  text-align: right;
-}
-
-.edit-project-metagroups-table tbody td.members-col .members-box {
-  display: inline-block;
-  min-width: 7ch;
-  text-align: center;
-}
-
-.edit-project-metagroups-table tbody tr {
-  cursor: pointer;
-}
-
-.edit-project-metagroups-table tbody tr:nth-child(odd) {
-  background-color: #f2f2f2;
-}
-
-.edit-project-metagroups-table tbody tr.selected {
-  background-color: #337ab7;
-}
-
-.edit-project-metagroups-table tbody tr.selected td {
-  color: white;
+/* Line the footer's text and buttons up with the body's content, which is inset by mx-3. */
+.edit-project-footer {
+  padding-left: calc(var(--bs-modal-padding) * 2 - var(--bs-modal-footer-gap) * 0.5);
+  padding-right: calc(var(--bs-modal-padding) * 2 - var(--bs-modal-footer-gap) * 0.5);
 }
 
 /* A change waiting for confirmation: its row is highlighted and the footer asks. */

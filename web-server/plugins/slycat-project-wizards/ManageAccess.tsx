@@ -5,10 +5,10 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import client from "js/slycat-web-client";
 import * as dialog from "js/slycat-dialog";
-import { SLYCAT_AUTH_LABELS } from "utils/ui-labels";
 import api_root from "js/slycat-api-root";
 import "./edit-ui.css";
 import ProjectAclTable, { type AclRowKind } from "./ProjectAclTable";
+import AccessSearch, { type AccessSearchResult } from "./AccessSearch";
 import {
   aclMetagroupRows,
   aclUserRows,
@@ -19,9 +19,8 @@ import {
   changeUserRole,
   isRoleUpgrade,
   LAST_ADMINISTRATOR_MESSAGE,
-  metagroupPermissionDescription,
+  METAGROUP_NEED_TO_KNOW,
   normalizeAcl,
-  permissionDescription,
   removeMetagroupFromAcl,
   removeUserFromAcl,
   type AclRole,
@@ -29,20 +28,13 @@ import {
   type ProjectAcl,
   type ProjectSnapshot,
   type UserPermission,
+  USER_NEED_TO_KNOW,
 } from "./projectAcl";
 import useUserNames from "./useUserNames";
-
-const METAGROUP_SEARCH_DEBOUNCE_MS = 800;
 
 type CurrentUser = {
   uid?: string;
   name?: string;
-};
-
-type MetagroupSearchResult = {
-  name: string;
-  owner: string;
-  memberCount: number;
 };
 
 type ManageAccessProps = {
@@ -90,12 +82,6 @@ const METAGROUP_ACCESS_REMOVED: Record<AclRole, string> = {
   administrator: "",
 };
 
-// Shown when a change gives someone access, or more access than they had.
-const USER_NEED_TO_KNOW =
-  "You must ensure that they have a need-to-know for access to all project data.";
-const METAGROUP_NEED_TO_KNOW =
-  "You must ensure that every member of this group has a need-to-know for access to all project data.";
-
 /** A change waiting for confirmation in the dialog's footer. */
 type PendingChange = {
   question: string;
@@ -111,20 +97,12 @@ type PendingChange = {
 
 const ManageAccess: React.FC<ManageAccessProps> = ({ project }) => {
   const [acl, setAcl] = useState<ProjectAcl>(() => normalizeAcl(project.acl));
-  const [permission, setPermission] = useState<UserPermission>("reader");
-  const [newUser, setNewUser] = useState("");
   const [currentUser, setCurrentUser] = useState<CurrentUser>({});
-  const [metagroupPermission, setMetagroupPermission] = useState<MetagroupPermission>("reader");
-  const [metagroupSearch, setMetagroupSearch] = useState("");
-  const [metagroupSearchResults, setMetagroupSearchResults] = useState<MetagroupSearchResult[]>([]);
-  const [metagroupSearchLoading, setMetagroupSearchLoading] = useState(false);
-  const [selectedMetagroup, setSelectedMetagroup] = useState<MetagroupSearchResult | null>(null);
-  const membersFormRef = useRef<HTMLFormElement>(null);
-  const searchIdRef = useRef(0);
   const [pendingChange, setPendingChange] = useState<PendingChange | null>(null);
   const cancelPendingChange = useCallback(() => setPendingChange(null), []);
   const confirmButtonRef = useRef<HTMLButtonElement>(null);
   const userRows = aclUserRows(acl);
+  const metagroupRows = aclMetagroupRows(acl);
   const userNames = useUserNames(userRows.map((row) => row.name));
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
   const saving = saveStatus === "saving";
@@ -231,78 +209,6 @@ const ManageAccess: React.FC<ManageAccessProps> = ({ project }) => {
     });
   }, []);
 
-  useEffect(() => {
-    let cancelled = false;
-    const query = metagroupSearch.trim();
-    const searchId = ++searchIdRef.current;
-
-    if (!query) {
-      setMetagroupSearchResults([]);
-      setMetagroupSearchLoading(false);
-      setSelectedMetagroup(null);
-      return;
-    }
-
-    setMetagroupSearchLoading(true);
-    setMetagroupSearchResults([]);
-    setSelectedMetagroup(null);
-
-    const timer = window.setTimeout(() => {
-      if (cancelled) {
-        return;
-      }
-
-      fetch(api_root + "groups/" + encodeURIComponent(query))
-        .then((response) => {
-          if (!response.ok) {
-            throw new Error("Group search failed with status " + response.status);
-          }
-          return response.json();
-        })
-        .then((groups: Array<{ name: string; owner: string; member_count: number }>) => {
-          if (cancelled || searchId !== searchIdRef.current) {
-            return;
-          }
-          const matches = groups.map((group) => ({
-            name: group.name,
-            owner: group.owner,
-            memberCount: group.member_count,
-          }));
-          setMetagroupSearchResults(matches);
-        })
-        .catch(() => {
-          if (cancelled || searchId !== searchIdRef.current) {
-            return;
-          }
-          setMetagroupSearchResults([]);
-        })
-        .then(() => {
-          if (!cancelled && searchId === searchIdRef.current) {
-            setMetagroupSearchLoading(false);
-          }
-        });
-    }, METAGROUP_SEARCH_DEBOUNCE_MS);
-
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-    };
-  }, [metagroupSearch]);
-
-  const metagroupSearchHelper = (() => {
-    const query = metagroupSearch.trim();
-    if (!query) {
-      return "";
-    }
-    if (metagroupSearchLoading && metagroupSearchResults.length === 0) {
-      return "Searching...";
-    }
-    if (!metagroupSearchLoading && metagroupSearchResults.length === 0) {
-      return "No metagroups match your search.";
-    }
-    return "";
-  })();
-
   const confirmPendingChange = () => {
     const change = pendingChange;
     setPendingChange(null);
@@ -332,50 +238,18 @@ const ManageAccess: React.FC<ManageAccessProps> = ({ project }) => {
     return name && name !== uid ? name + " (" + uid + ")" : uid;
   };
 
-  const addProjectMember = (formElement: HTMLFormElement | null) => {
-    if (!formElement) {
+  // The panel under the search is the confirmation for an add, so the add is saved as soon
+  // as the person presses its Add button.
+  const addFromSearch = (result: AccessSearchResult, role: AclRole, done: () => void) => {
+    setPendingChange(null);
+    if (result.kind === "group") {
+      applyAclChange(
+        (current) => addMetagroupToAcl(current, result.name, role as MetagroupPermission),
+        done,
+      );
       return;
     }
-    formElement.classList.add("was-validated");
-    if (formElement.checkValidity() !== true) {
-      return;
-    }
-    formElement.classList.remove("was-validated");
-
-    const role = permission;
-    client.get_user({
-      uid: newUser,
-      success: (user: { uid: string; name: string }) => {
-        const label =
-          user.name && user.name !== user.uid ? user.name + " (" + user.uid + ")" : user.uid;
-        setPendingChange({
-          question: "Add " + label + " as " + ROLE_LABEL[role] + "?",
-          detail: USER_ACCESS[role] + " " + USER_NEED_TO_KNOW,
-          actionLabel: "Add",
-          onConfirm: () =>
-            applyAclChange(
-              (current) => addUserToAcl(current, user.uid, role),
-              () => setNewUser(""),
-            ),
-        });
-      },
-      error: (request: { status: number }, _status: string, reason_phrase: string) => {
-        if (request.status == 404) {
-          dialog.dialog({
-            title: "Unknown User",
-            message:
-              "User '" +
-              newUser +
-              "' couldn't be found.  Ensure that you correctly entered their id, not their name.",
-          });
-        } else {
-          dialog.dialog({
-            title: "Error retrieving user information",
-            message: reason_phrase,
-          });
-        }
-      },
-    });
+    applyAclChange((current) => addUserToAcl(current, result.name, role), done);
   };
 
   const removeAclRow = (kind: AclRowKind, name: string, role: AclRole) => {
@@ -473,29 +347,6 @@ const ManageAccess: React.FC<ManageAccessProps> = ({ project }) => {
     });
   };
 
-  const clearMetagroupSelection = () => {
-    setSelectedMetagroup(null);
-    setMetagroupSearch("");
-  };
-
-  const addProjectMetagroup = (group: MetagroupSearchResult | null = selectedMetagroup) => {
-    if (!group) {
-      return;
-    }
-    const groupName = group.name;
-    const role = metagroupPermission;
-    setPendingChange({
-      question: "Add metagroup '" + groupName + "' as " + ROLE_LABEL[role] + "?",
-      detail: METAGROUP_ACCESS[role] + " " + METAGROUP_NEED_TO_KNOW,
-      actionLabel: "Add",
-      onConfirm: () =>
-        applyAclChange(
-          (current) => addMetagroupToAcl(current, groupName, role),
-          clearMetagroupSelection,
-        ),
-    });
-  };
-
   return (
     <>
       <div className="modal-header">
@@ -510,9 +361,18 @@ const ManageAccess: React.FC<ManageAccessProps> = ({ project }) => {
       <div className="modal-body">
         <div className="edit-project-content mt-2 mb-2 mx-3">
           <div className="mb-4">
+            <AccessSearch
+              existingRole={(kind, name) =>
+                (kind === "user" ? userRows : metagroupRows).find((row) => row.name === name)?.role
+              }
+              disabled={saving}
+              onAdd={addFromSearch}
+            />
+          </div>
+          <div className="mb-2">
             <ProjectAclTable
               users={userRows}
-              groups={aclMetagroupRows(acl)}
+              groups={metagroupRows}
               userNames={userNames}
               onRoleChange={changeAclRole}
               onRemove={removeAclRow}
@@ -521,159 +381,13 @@ const ManageAccess: React.FC<ManageAccessProps> = ({ project }) => {
               pendingRole={pendingChange?.previewRole}
             />
           </div>
-
-          <div className="mb-3">
-            <form
-              id="edit-project-members-form"
-              ref={membersFormRef}
-              noValidate
-              onSubmit={(event) => {
-                event.preventDefault();
-                addProjectMember(event.currentTarget);
-              }}
-            >
-              <div className="row g-2 align-items-start">
-                <div className="col">
-                  <input
-                    type="text"
-                    className="form-control form-control-sm"
-                    placeholder={SLYCAT_AUTH_LABELS.username}
-                    value={newUser}
-                    onChange={(event) => setNewUser(event.target.value)}
-                    required
-                  />
-                  <div className="invalid-feedback">
-                    Please enter a {SLYCAT_AUTH_LABELS.username.toLowerCase()}.
-                  </div>
-                </div>
-                <div className="col-4">
-                  <select
-                    className="form-select form-select-sm"
-                    value={permission}
-                    onChange={(event) => setPermission(event.target.value as UserPermission)}
-                  >
-                    <option value="reader">Reader</option>
-                    <option value="writer">Writer</option>
-                    <option value="administrator">Administrator</option>
-                  </select>
-                </div>
-                <div className="col-auto">
-                  <button
-                    className="btn btn-sm btn-primary"
-                    type="button"
-                    disabled={!newUser.trim() || saving}
-                    onClick={() => addProjectMember(membersFormRef.current)}
-                  >
-                    Add
-                  </button>
-                </div>
-              </div>
-            </form>
-            {newUser.trim() ? (
-              <p className="form-text text-center mt-1 mb-0">{permissionDescription(permission)}</p>
-            ) : null}
-          </div>
-
-          <hr className="my-4" />
-
-          <div className="mb-3">
-            <div className="mb-2">
-              <input
-                type="search"
-                className="form-control form-control-sm"
-                placeholder="Search metagroups..."
-                autoComplete="off"
-                value={metagroupSearch}
-                onChange={(event) => setMetagroupSearch(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") {
-                    if (selectedMetagroup && !saving) {
-                      addProjectMetagroup(selectedMetagroup);
-                    }
-                    event.preventDefault();
-                  }
-                }}
-              />
-            </div>
-
-            {metagroupSearchResults.length > 0 ? (
-              <div className="edit-project-metagroups-table-wrap mb-2">
-                <table className="edit-project-metagroups-table">
-                  <thead>
-                    <tr>
-                      <th scope="col">Name</th>
-                      <th scope="col">Owner</th>
-                      <th scope="col" className="members-col">
-                        <span className="members-box">Members</span>
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {metagroupSearchResults.map((group) => (
-                      <tr
-                        key={group.name}
-                        className={selectedMetagroup?.name === group.name ? "selected" : undefined}
-                        onClick={() => setSelectedMetagroup(group)}
-                        onDoubleClick={() => addProjectMetagroup(group)}
-                      >
-                        <td>{group.name}</td>
-                        <td>{group.owner}</td>
-                        <td className="members-col">
-                          <span className="members-box">{group.memberCount}</span>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : null}
-            {metagroupSearchHelper ? (
-              <p className="form-text">
-                {metagroupSearchHelper}
-                {metagroupSearchLoading ? (
-                  <span
-                    className="spinner-border spinner-border-sm ms-2"
-                    role="status"
-                    aria-hidden="true"
-                  ></span>
-                ) : null}
-              </p>
-            ) : null}
-
-            <div className="row g-2 align-items-center justify-content-end mt-2">
-              <div className="col-4">
-                <select
-                  className="form-select form-select-sm"
-                  value={metagroupPermission}
-                  onChange={(event) =>
-                    setMetagroupPermission(event.target.value as MetagroupPermission)
-                  }
-                >
-                  <option value="reader">Reader</option>
-                  <option value="writer">Writer</option>
-                </select>
-              </div>
-              <div className="col-auto">
-                <button
-                  className="btn btn-sm btn-primary"
-                  type="button"
-                  disabled={!selectedMetagroup || saving}
-                  onClick={() => addProjectMetagroup()}
-                >
-                  Add
-                </button>
-              </div>
-            </div>
-            {selectedMetagroup ? (
-              <p className="form-text text-center mt-1 mb-0">
-                {metagroupPermissionDescription(metagroupPermission)}
-              </p>
-            ) : null}
-          </div>
         </div>
       </div>
       {pendingChange ? (
-        <div key="confirm-bar" className="modal-footer edit-project-confirm-bar">
+        <div
+          key="confirm-bar"
+          className="modal-footer edit-project-footer edit-project-confirm-bar"
+        >
           <p className="edit-project-confirm-text mb-0" role="alert">
             <strong>{pendingChange.question}</strong> {pendingChange.detail}
           </p>
@@ -690,7 +404,7 @@ const ManageAccess: React.FC<ManageAccessProps> = ({ project }) => {
           </button>
         </div>
       ) : (
-        <div key="status-bar" className="modal-footer">
+        <div key="status-bar" className="modal-footer edit-project-footer">
           <span className="form-text me-auto my-0" role="status">
             {SAVE_STATUS_TEXT[saveStatus]}
           </span>

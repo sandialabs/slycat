@@ -163,6 +163,12 @@ export function changeMetagroupRole(
   return addMetagroupToAcl(acl, name, role);
 }
 
+// Shown when a change gives someone access, or more access than they had.
+export const USER_NEED_TO_KNOW =
+  "You must ensure that they have a need-to-know for access to all project data.";
+export const METAGROUP_NEED_TO_KNOW =
+  "You must ensure that every member of this group has a need-to-know for access to all project data.";
+
 export const LAST_ADMINISTRATOR_MESSAGE = "A project needs at least one administrator.";
 
 const ROLE_RANK: Record<AclRole, number> = { reader: 1, writer: 2, administrator: 3 };
