@@ -2,7 +2,8 @@
  DE-NA0003525 with National Technology and Engineering Solutions of Sandia, LLC, the U.S. Government
  retains certain rights in this software. */
 
-import React from "react";
+import React, { useEffect, useRef } from "react";
+import { Popover } from "bootstrap";
 import Icon, { type IconName } from "components/Icons/Icon";
 import { LAST_ADMINISTRATOR_MESSAGE, type AclRole, type AclTableRow } from "./projectAcl";
 import "./edit-ui.css";
@@ -34,6 +35,10 @@ export const ACL_TABLE_LABEL = "Assigned Users and Metagroups";
 
 export type AclRowKind = "user" | "group";
 
+const LAST_ADMINISTRATOR_TITLE = "Last Administrator";
+const LAST_ADMINISTRATOR_CONTENT =
+  LAST_ADMINISTRATOR_MESSAGE + " Add another administrator before changing this role.";
+
 type ProjectAclTableProps = {
   users: AclTableRow[];
   groups: AclTableRow[];
@@ -60,6 +65,38 @@ const IconLabel: React.FC<{ type: IconName; title: string; children: React.React
     <span className="text-truncate">{children}</span>
   </span>
 );
+
+/**
+ * Wraps a control that is locked because its row is the project's only administrator.
+ * While locked, hovering or focusing the wrapper shows a popover that explains why. The
+ * wrapper takes the hover and focus because a disabled control gets neither.
+ */
+const LastAdministratorHint: React.FC<{
+  locked: boolean;
+  className: string;
+  children: React.ReactNode;
+}> = ({ locked, className, children }) => {
+  const ref = useRef<HTMLSpanElement>(null);
+
+  useEffect(() => {
+    if (!locked || !ref.current) {
+      return;
+    }
+    const popover = new Popover(ref.current, {
+      title: LAST_ADMINISTRATOR_TITLE,
+      content: LAST_ADMINISTRATOR_CONTENT,
+      placement: "top",
+      trigger: "hover focus",
+    });
+    return () => popover.dispose();
+  }, [locked]);
+
+  return (
+    <span ref={ref} className={className} tabIndex={locked ? 0 : undefined}>
+      {children}
+    </span>
+  );
+};
 
 const ProjectAclTable: React.FC<ProjectAclTableProps> = ({
   users,
@@ -93,7 +130,6 @@ const ProjectAclTable: React.FC<ProjectAclTableProps> = ({
       const label = fullName || row.name;
       const isPending = pendingRow?.kind === kind && pendingRow?.name === row.name;
       const locked = kind === "user" && row.name === soleAdministrator;
-      const lockedTitle = locked ? LAST_ADMINISTRATOR_MESSAGE : undefined;
       return (
         <tr
           key={`${kind}-${row.name}`}
@@ -112,9 +148,9 @@ const ProjectAclTable: React.FC<ProjectAclTableProps> = ({
           </td>
           <td>
             {onRoleChange ? (
-              <span className="d-block" title={lockedTitle}>
+              <LastAdministratorHint locked={locked} className="d-block">
                 <select
-                  className="form-select form-select-sm"
+                  className={"form-select form-select-sm" + (locked ? " pe-none" : "")}
                   aria-label={`Role for ${label}`}
                   value={isPending && pendingRole ? pendingRole : row.role}
                   disabled={disabled || locked}
@@ -128,7 +164,7 @@ const ProjectAclTable: React.FC<ProjectAclTableProps> = ({
                     </option>
                   ))}
                 </select>
-              </span>
+              </LastAdministratorHint>
             ) : (
               <IconLabel type={ROLE_ICON[row.role]} title={ROLE_LABEL[row.role]}>
                 {ROLE_LABEL[row.role]}
@@ -137,7 +173,7 @@ const ProjectAclTable: React.FC<ProjectAclTableProps> = ({
           </td>
           {onRemove ? (
             <td className="text-end">
-              <span className="d-inline-block" title={lockedTitle}>
+              <LastAdministratorHint locked={locked} className="d-inline-block">
                 <button
                   type="button"
                   className="btn btn-sm btn-outline-danger"
@@ -148,7 +184,7 @@ const ProjectAclTable: React.FC<ProjectAclTableProps> = ({
                   <Icon type="trash-can" title={`Remove ${label}`} />
                   <span className="visually-hidden">Remove {label}</span>
                 </button>
-              </span>
+              </LastAdministratorHint>
             </td>
           ) : null}
         </tr>
