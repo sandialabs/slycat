@@ -91,7 +91,6 @@
     "@types/he": "^1.2.3",
     "@types/jest": "^30",
     "@types/jquery": "^3",
-    "@types/jsdom": "^28",
     "@types/lodash": "^4.14.191",
     "@types/luxon": "^3.7.1",
     "@types/node": "^26",
