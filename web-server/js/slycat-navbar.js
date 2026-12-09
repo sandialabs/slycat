@@ -349,7 +349,7 @@ export function renderNavBar() {
         filter_by_action("edit", function (wizard) {
           // Editing models is permitted to writers and administrators.
           // Editing projects is permitted to administrators only.
-          // Edit Project is registered as context "global", not "project".
+          // Project Name & Info and Project Access are registered as context "global", not "project".
           if (wizard.require.context() === "model") {
             return canEditModel(component.relation());
           }

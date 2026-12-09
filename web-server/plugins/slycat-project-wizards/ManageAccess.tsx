@@ -350,7 +350,7 @@ const ManageAccess: React.FC<ManageAccessProps> = ({ project }) => {
   return (
     <>
       <div className="modal-header">
-        <h3 className="modal-title">Manage Access</h3>
+        <h3 className="modal-title">Project Access</h3>
         <button
           type="button"
           className="btn-close"

@@ -48,7 +48,7 @@ const EditProject: React.FC<EditProjectProps> = ({ project }) => {
   return (
     <>
       <div className="modal-header">
-        <h3 className="modal-title">Edit Project</h3>
+        <h3 className="modal-title">Project Name & Info</h3>
         <button
           type="button"
           className="btn-close"
