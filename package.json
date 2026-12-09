@@ -101,7 +101,6 @@
     "@types/redux-watch": "^1.1.2",
     "@types/sinon": "^22",
     "@types/sortablejs": "^1.15.8",
-    "@types/uuid": "^10",
     "autoprefixer": "^10.1.0",
     "babel-jest": "^30",
     "babel-loader": "^10",
