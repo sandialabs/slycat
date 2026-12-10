@@ -17,6 +17,8 @@ This is Slycat - a web-based ensemble analysis and visualization platform, creat
 
 [Latest documentation can be found here](https://slycat.readthedocs.io/en/latest/).
 
+npm packages that are intentionally held back are documented in [docs/npm-dependency-holds.md](docs/npm-dependency-holds.md). Check it before updating npm packages.
+
 # Slycat Data
 A github repo of sample data that can be used by slycat is at [slycat-data](https://github.com/sandialabs/slycat-data).
 
