@@ -13,9 +13,19 @@ import {
   USER_NEED_TO_KNOW,
   type AclRole,
 } from "./projectAcl";
-import { METAGROUP_SEARCH_MIN_LENGTH, searchMetagroups, searchUsers } from "./searchAccess";
+import {
+  METAGROUP_SEARCH_MIN_LENGTH,
+  searchMetagroups,
+  searchUsers,
+  sortMetagroupsByMatch,
+} from "./searchAccess";
 
 const SEARCH_DEBOUNCE_MS = 500;
+
+// A short search can match thousands of metagroups. The list draws this many at first and
+// this many more each time the person scrolls or arrows to its end, so the page doesn't
+// freeze drawing them all at once.
+const METAGROUP_PAGE_SIZE = 20;
 
 const ROLE_LABEL: Record<AclRole, string> = {
   administrator: "Administrator",
@@ -99,12 +109,20 @@ const AccessSearch: React.FC<AccessSearchProps> = ({ existingRole, disabled = fa
   const [activeKey, setActiveKey] = useState<string | null>(null);
   const [picked, setPicked] = useState<AccessSearchResult | null>(null);
   const [role, setRole] = useState<AclRole>("reader");
+  const [shownGroupCount, setShownGroupCount] = useState(METAGROUP_PAGE_SIZE);
   const searchIdRef = useRef(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const roleRef = useRef<HTMLSelectElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+  const moreRef = useRef<HTMLLIElement>(null);
 
   const isAddable = (result: AccessSearchResult) => !existingRole(result.kind, result.name);
-  const addable = results.filter(isAddable);
+  const userResults = results.filter((result) => result.kind === "user");
+  const groupResults = results.filter((result) => result.kind === "group");
+  const shownGroups = groupResults.slice(0, shownGroupCount);
+  const hiddenGroupCount = groupResults.length - shownGroups.length;
+  // Only the rows on screen take part in arrow-key moves.
+  const addable = [...userResults, ...shownGroups].filter(isAddable);
   const trimmed = query.trim();
 
   useEffect(() => {
@@ -112,6 +130,7 @@ const AccessSearch: React.FC<AccessSearchProps> = ({ existingRole, disabled = fa
     const searchId = ++searchIdRef.current;
     setResults([]);
     setActiveKey(null);
+    setShownGroupCount(METAGROUP_PAGE_SIZE);
     if (!search) {
       setLoading(false);
       return;
@@ -132,7 +151,7 @@ const AccessSearch: React.FC<AccessSearchProps> = ({ existingRole, disabled = fa
               name: user.uid,
               fullName: user.name,
             })),
-            ...groups.map((group) => ({
+            ...sortMetagroupsByMatch(groups, search).map((group) => ({
               kind: "group" as const,
               name: group.name,
               owner: group.owner,
@@ -153,6 +172,34 @@ const AccessSearch: React.FC<AccessSearchProps> = ({ existingRole, disabled = fa
     // existingRole is read only when results arrive, so it doesn't restart the search.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query]);
+
+  // Draw the next page of metagroups once the end of the list scrolls into view.
+  useEffect(() => {
+    const more = moreRef.current;
+    if (!more || hiddenGroupCount === 0) {
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setShownGroupCount((count) => count + METAGROUP_PAGE_SIZE);
+        }
+      },
+      { root: listRef.current },
+    );
+    observer.observe(more);
+    return () => observer.disconnect();
+  }, [hiddenGroupCount, shownGroupCount]);
+
+  // Keep the highlighted result in view as the arrow keys move it.
+  useEffect(() => {
+    if (!activeKey) {
+      return;
+    }
+    listRef.current
+      ?.querySelector(`[data-result-key="${CSS.escape(activeKey)}"]`)
+      ?.scrollIntoView({ block: "nearest" });
+  }, [activeKey]);
 
   // Once a result is picked, move to its role so the keyboard flow continues there.
   useEffect(() => {
@@ -186,12 +233,22 @@ const AccessSearch: React.FC<AccessSearchProps> = ({ existingRole, disabled = fa
       return;
     }
     const index = addable.findIndex((result) => resultKey(result) === activeKey);
+    const atEnd = index === addable.length - 1;
+    if (step > 0 && atEnd && hiddenGroupCount > 0) {
+      // Arrowing past the last shown row draws the next page and moves into it.
+      const nextCount = shownGroupCount + METAGROUP_PAGE_SIZE;
+      const next = groupResults.slice(shownGroupCount, nextCount).find(isAddable);
+      setShownGroupCount(nextCount);
+      if (next) {
+        setActiveKey(resultKey(next));
+      }
+      return;
+    }
     const next = index === -1 ? 0 : (index + step + addable.length) % addable.length;
     setActiveKey(resultKey(addable[next]));
   };
 
-  const renderSection = (kind: AclRowKind, heading: string) => {
-    const rows = results.filter((result) => result.kind === kind);
+  const renderSection = (heading: string, rows: AccessSearchResult[]) => {
     if (rows.length === 0) {
       return null;
     }
@@ -207,6 +264,7 @@ const AccessSearch: React.FC<AccessSearchProps> = ({ existingRole, disabled = fa
             <li key={key}>
               <button
                 type="button"
+                data-result-key={key}
                 className={
                   "dropdown-item d-flex align-items-center gap-2" +
                   (key === activeKey && !already ? " active" : "")
@@ -270,12 +328,19 @@ const AccessSearch: React.FC<AccessSearchProps> = ({ existingRole, disabled = fa
         />
         {showList ? (
           <ul
+            ref={listRef}
             id="edit-project-search-results"
             className="dropdown-menu show w-100 shadow-sm edit-project-search-results"
             aria-label="Search results"
           >
-            {renderSection("user", ACL_USERS_LABEL)}
-            {renderSection("group", ACL_METAGROUPS_LABEL)}
+            {renderSection(ACL_USERS_LABEL, userResults)}
+            {renderSection(ACL_METAGROUPS_LABEL, shownGroups)}
+            {hiddenGroupCount > 0 ? (
+              <li ref={moreRef} className="dropdown-item-text text-body-secondary small">
+                Showing {shownGroups.length} of {groupResults.length.toLocaleString()} metagroups.
+                Scroll for more, or keep typing to narrow the search.
+              </li>
+            ) : null}
             {loading ? (
               <li className="dropdown-item-text text-body-secondary">
                 Searching...

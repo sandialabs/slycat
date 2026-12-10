@@ -44,6 +44,29 @@ export function searchUsers(query: string): Promise<UserSearchResult[]> {
 export const METAGROUP_SEARCH_MIN_LENGTH = 3;
 
 /**
+ * Orders metagroups so the closest matches come first: an exact name, then names that start
+ * with the query, then the rest. Each group is sorted by name. Case is ignored.
+ */
+export function sortMetagroupsByMatch(
+  groups: MetagroupSearchResult[],
+  query: string,
+): MetagroupSearchResult[] {
+  const search = query.trim().toLowerCase();
+  const rank = (group: MetagroupSearchResult) => {
+    const name = group.name.toLowerCase();
+    if (name === search) {
+      return 0;
+    }
+    return name.startsWith(search) ? 1 : 2;
+  };
+  return [...groups].sort(
+    (left, right) =>
+      rank(left) - rank(right) ||
+      left.name.localeCompare(right.name, undefined, { sensitivity: "base" }),
+  );
+}
+
+/**
  * Finds metagroups whose names match the query. Pass a signal to cancel the request when a
  * newer search replaces it. A cancelled or failed search finds nothing.
  */
