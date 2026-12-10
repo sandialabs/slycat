@@ -37,13 +37,28 @@ export function searchUsers(query: string): Promise<UserSearchResult[]> {
   });
 }
 
-/** Finds metagroups whose names match the query. */
-export function searchMetagroups(query: string): Promise<MetagroupSearchResult[]> {
+/**
+ * Metagroup search matches names that contain the text anywhere, so one or two characters
+ * match nearly every group in a large directory. Shorter searches aren't sent.
+ */
+export const METAGROUP_SEARCH_MIN_LENGTH = 3;
+
+/**
+ * Finds metagroups whose names match the query. Pass a signal to cancel the request when a
+ * newer search replaces it. A cancelled or failed search finds nothing.
+ */
+export function searchMetagroups(
+  query: string,
+  signal?: AbortSignal,
+): Promise<MetagroupSearchResult[]> {
   const search = query.trim();
-  if (!search) {
+  if (search.length < METAGROUP_SEARCH_MIN_LENGTH) {
     return Promise.resolve([]);
   }
-  return fetch(api_root + "groups/" + encodeURIComponent(search), { credentials: "same-origin" })
+  return fetch(api_root + "groups/" + encodeURIComponent(search), {
+    credentials: "same-origin",
+    signal,
+  })
     .then((response) => {
       if (!response.ok) {
         throw new Error("Metagroup search failed with status " + response.status);

@@ -13,7 +13,7 @@ import {
   USER_NEED_TO_KNOW,
   type AclRole,
 } from "./projectAcl";
-import { searchMetagroups, searchUsers } from "./searchAccess";
+import { METAGROUP_SEARCH_MIN_LENGTH, searchMetagroups, searchUsers } from "./searchAccess";
 
 const SEARCH_DEBOUNCE_MS = 500;
 
@@ -117,31 +117,39 @@ const AccessSearch: React.FC<AccessSearchProps> = ({ existingRole, disabled = fa
       return;
     }
     setLoading(true);
+    // Cancels this search's metagroup request once a newer search replaces it, so a stale
+    // response isn't downloaded and parsed.
+    const controller = new AbortController();
     const timer = window.setTimeout(() => {
-      Promise.all([searchUsers(search), searchMetagroups(search)]).then(([users, groups]) => {
-        if (searchId !== searchIdRef.current) {
-          return;
-        }
-        const found: AccessSearchResult[] = [
-          ...users.map((user) => ({
-            kind: "user" as const,
-            name: user.uid,
-            fullName: user.name,
-          })),
-          ...groups.map((group) => ({
-            kind: "group" as const,
-            name: group.name,
-            owner: group.owner,
-            memberCount: group.memberCount,
-          })),
-        ];
-        setResults(found);
-        const first = found.find((result) => !existingRole(result.kind, result.name));
-        setActiveKey(first ? resultKey(first) : null);
-        setLoading(false);
-      });
+      Promise.all([searchUsers(search), searchMetagroups(search, controller.signal)]).then(
+        ([users, groups]) => {
+          if (searchId !== searchIdRef.current) {
+            return;
+          }
+          const found: AccessSearchResult[] = [
+            ...users.map((user) => ({
+              kind: "user" as const,
+              name: user.uid,
+              fullName: user.name,
+            })),
+            ...groups.map((group) => ({
+              kind: "group" as const,
+              name: group.name,
+              owner: group.owner,
+              memberCount: group.memberCount,
+            })),
+          ];
+          setResults(found);
+          const first = found.find((result) => !existingRole(result.kind, result.name));
+          setActiveKey(first ? resultKey(first) : null);
+          setLoading(false);
+        },
+      );
     }, SEARCH_DEBOUNCE_MS);
-    return () => window.clearTimeout(timer);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
     // existingRole is read only when results arrive, so it doesn't restart the search.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query]);
@@ -276,6 +284,11 @@ const AccessSearch: React.FC<AccessSearchProps> = ({ existingRole, disabled = fa
                   role="status"
                   aria-hidden="true"
                 ></span>
+              </li>
+            ) : trimmed.length < METAGROUP_SEARCH_MIN_LENGTH ? (
+              <li className="dropdown-item-text text-body-secondary">
+                {results.length === 0 ? 'No user has the username "' + trimmed + '". ' : ""}
+                Type at least {METAGROUP_SEARCH_MIN_LENGTH} characters to search metagroups.
               </li>
             ) : results.length === 0 ? (
               <li className="dropdown-item-text text-body-secondary">
