@@ -49,6 +49,9 @@ import {
   setParser,
   selectErrorMessage,
   setErrorMessage,
+  setServerFiles,
+  setSelectedServerFile,
+  setServerFileSelected,
   TabNames,
 } from "./wizard-store/reducers/CCAWizardSlice";
 import { REMOTE_AUTH_LABELS } from "utils/ui-labels";
@@ -178,6 +181,8 @@ export const useCCAHandleContinue = () => {
         dispatch(setTabName(TabNames.CCA_AUTHENTICATION_TAB));
       } else if (dataLocation === dataLocationType.SMB) {
         dispatch(setTabName(TabNames.CCA_SMB_AUTHENTICATION_TAB));
+      } else if (dataLocation === dataLocationType.SERVER) {
+        dispatch(setTabName(TabNames.CCA_TABLE_INGESTION));
       }
       return;
     }
@@ -423,6 +428,43 @@ export const useHandleWizardSetup = (
         });
     }
   }, [statePid, stateMid, dispatch, pid, marking]);
+};
+
+/**
+ * Load the list of existing project data files for the current project.
+ * This is the React/Redux equivalent of parameter space's get_server_file_names().
+ */
+export const useGetServerFiles = () => {
+  const pid = useAppSelector(selectPid);
+  console.log('--- pid ---');
+  console.log(pid);
+  console.log(typeof(pid));
+  const dispatch = useAppDispatch();
+
+  return React.useCallback(() => {
+    if (!pid) {
+      return;
+    }
+
+    console.log('Calling get_project_file_names()...');
+    client.get_project_file_names({
+      pid: pid,
+      success: function (attachments: any) {
+        var file;
+        var fileName;
+        var serverFiles: string[] = [];
+        for (var i = 0; i < attachments.length; i++) {
+          file = attachments[i];
+          fileName = file["file_name"];
+          serverFiles.push(fileName);
+        }
+        console.log('--- server files ---');
+        console.log(serverFiles);
+        dispatch(setServerFiles(serverFiles));
+      },
+      error: dialog.ajax_error("There was an error retrieving the CSV file names."),
+    });
+  }, [pid, dispatch]);
 };
 
 /**

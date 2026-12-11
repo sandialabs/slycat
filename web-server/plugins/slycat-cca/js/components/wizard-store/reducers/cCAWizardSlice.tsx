@@ -20,6 +20,7 @@ export enum dataLocationType {
   LOCAL = "local",
   REMOTE = "remote",
   SMB = "smb",
+  SERVER = "server",
 }
 export interface FileDescriptor {
   type: string;
@@ -54,6 +55,9 @@ export interface CCAWizardState {
   pid: string | undefined;
   fileUploaded: boolean;
   localFileSelected: boolean;
+  serverFiles: string[];
+  selectedServerFile: string | undefined;
+  serverFileSelected: boolean;
   attributes: Attribute[];
   scaleInputs: boolean;
   marking: string | undefined;
@@ -78,6 +82,9 @@ const initialState: CCAWizardState = {
   fileUploaded: false,
   errorMessages: undefined,
   localFileSelected: false,
+  serverFiles: [],
+  serverFileSelected: false,
+  selectedServerFile: undefined,
   attributes: [],
   scaleInputs: true,
   marking: undefined,
@@ -107,6 +114,15 @@ export const cCAWizardSlice = createSlice({
   reducers: {
     setLocalFileSelected: (state, action: PayloadAction<boolean>) => {
       state.localFileSelected = action.payload;
+    },
+    setServerFileSelected: (state, action: PayloadAction<boolean>) => {
+      state.serverFileSelected = action.payload;
+    },
+    setSelectedServerFile: (state, action: PayloadAction<string>) => {
+      state.selectedServerFile = action.payload;
+    },
+    setServerFiles: (state, action: PayloadAction<string[]>) => {
+      state.serverFiles = action.payload;
     },
     setRemotePath: (state, action: PayloadAction<FileDescriptor>) => {
       state.remotePath = action.payload;
@@ -178,6 +194,9 @@ export const cCAWizardSlice = createSlice({
 // Action creators are generated for each case reducer function
 export const {
   setLocalFileSelected,
+  setServerFileSelected,
+  setServerFiles,
+  setSelectedServerFile,
   setRemotePath,
   setParser,
   setErrorMessages,
@@ -224,5 +243,8 @@ export const selectHdf5InputTable = (state: RootState) => state.cCAWizard.hdf5In
 export const selectHdf5OutputTable = (state: RootState) => state.cCAWizard.hdf5OutputTable;
 export const selectErrorMessages = (state: RootState) => state.cCAWizard.errorMessages;
 export const selectErrorMessage = (state: RootState) => state.cCAWizard.errorMessage;
+export const selectServerFiles = (state: RootState) => state.cCAWizard.serverFiles;
+export const selectSelectedServerFile = (state: RootState) => state.cCAWizard.selectedServerFile;
+export const selectServerfileSelected = (state: RootState) => state.cCAWizard.serverFileSelected;
 
 export default cCAWizardSlice.reducer;

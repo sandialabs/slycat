@@ -6,12 +6,23 @@ import { useAppDispatch, useAppSelector } from "../wizard-store/hooks";
 import {
   dataLocationType,
   selectDataLocation,
+  selectSelectedServerFile,
+  selectServerFiles,
+  selectServerfileSelected,
+  setSelectedServerFile,
+  setServerFiles,
+  setServerFileSelected,
   setDataLocation,
 } from "../wizard-store/reducers/CCAWizardSlice";
+import { useGetServerFiles } from "../CCAWizardUtils";
 
 export const CCAWizardDataSelectionTab = (props: { hidden?: boolean }) => {
   const { hidden = false } = props;
   const dataLocation = useAppSelector(selectDataLocation);
+  const serverFiles = useAppSelector(selectServerFiles);
+  var selectedServerFile = useAppSelector(selectSelectedServerFile);
+  var serverFileSelected = useAppSelector(selectServerfileSelected);
+  const getServerFiles = useGetServerFiles();
   const dispatch = useAppDispatch();
   return (
     <div hidden={hidden}>
@@ -63,6 +74,52 @@ export const CCAWizardDataSelectionTab = (props: { hidden?: boolean }) => {
           Windows Network Share {"(SMB)"}
         </label>
       </div>
+      <div className="form-check" style={{ marginLeft: "15px" }}>
+        <label>
+          <input
+            style={{ marginRight: ".5rem" }}
+            type="radio"
+            name="local-or-remote-radios"
+            id="server-radio"
+            value="server"
+            onChange={React.useCallback(() => {
+              dispatch(setDataLocation(dataLocationType.SERVER));
+              getServerFiles();
+            }, [dispatch, getServerFiles])}
+            checked={dataLocation && dataLocation === dataLocationType.SERVER}
+          />
+          Slycat Server
+        </label>
+      </div>
+      {dataLocation === dataLocationType.SERVER && (
+        <div className="form-check ms-5">
+          <div className="mb-3 row">
+            <label htmlFor="selectmenu1" className="col-sm-2 col-form-label">
+              File
+            </label>
+
+            <div className="col-sm-10">
+              <select
+                id="selectmenu1"
+                className="form-select"
+                name=""
+                value={selectedServerFile}
+                onChange={(event) => {
+                  dispatch(setSelectedServerFile(event.target.value));
+                }}
+              >
+                {serverFiles.map((fileName) => (
+                  <option key={fileName} value={fileName}>
+                    {fileName}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {/* Parser controls go here */}
+        </div>
+      )}
     </div>
   );
 };
