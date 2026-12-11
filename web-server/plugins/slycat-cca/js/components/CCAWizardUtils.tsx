@@ -432,13 +432,9 @@ export const useHandleWizardSetup = (
 
 /**
  * Load the list of existing project data files for the current project.
- * This is the React/Redux equivalent of parameter space's get_server_file_names().
  */
 export const useGetServerFiles = () => {
   const pid = useAppSelector(selectPid);
-  console.log('--- pid ---');
-  console.log(pid);
-  console.log(typeof(pid));
   const dispatch = useAppDispatch();
 
   return React.useCallback(() => {
@@ -446,7 +442,6 @@ export const useGetServerFiles = () => {
       return;
     }
 
-    console.log('Calling get_project_file_names()...');
     client.get_project_file_names({
       pid: pid,
       success: function (attachments: any) {
@@ -458,8 +453,6 @@ export const useGetServerFiles = () => {
           fileName = file["file_name"];
           serverFiles.push(fileName);
         }
-        console.log('--- server files ---');
-        console.log(serverFiles);
         dispatch(setServerFiles(serverFiles));
       },
       error: dialog.ajax_error("There was an error retrieving the CSV file names."),
