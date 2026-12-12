@@ -13,8 +13,10 @@ import {
   setServerFiles,
   setServerFileSelected,
   setDataLocation,
+  setParser,
 } from "../wizard-store/reducers/CCAWizardSlice";
 import { useGetServerFiles } from "../CCAWizardUtils";
+import { SlycatParserControls } from "../slycat-parser-controls/SlycatParserControls";
 
 export const CCAWizardDataSelectionTab = (props: { hidden?: boolean }) => {
   const { hidden = false } = props;
@@ -24,6 +26,14 @@ export const CCAWizardDataSelectionTab = (props: { hidden?: boolean }) => {
   var serverFileSelected = useAppSelector(selectServerfileSelected);
   const getServerFiles = useGetServerFiles();
   const dispatch = useAppDispatch();
+
+  const handleSetParser = React.useCallback(
+    (parser: string) => {
+      dispatch(setParser(parser));
+    },
+    [dispatch],
+  );
+
   return (
     <div hidden={hidden}>
       <div className="form-check" style={{ marginLeft: "15px" }}>
@@ -108,6 +118,8 @@ export const CCAWizardDataSelectionTab = (props: { hidden?: boolean }) => {
                   dispatch(setSelectedServerFile(event.target.value));
                 }}
               >
+                <option value="">Select project data...</option>
+
                 {serverFiles.map((fileName) => (
                   <option key={fileName} value={fileName}>
                     {fileName}
@@ -117,7 +129,9 @@ export const CCAWizardDataSelectionTab = (props: { hidden?: boolean }) => {
             </div>
           </div>
 
-          {/* Parser controls go here */}
+          <SlycatParserControls
+            setParser={handleSetParser}
+          />
         </div>
       )}
     </div>
