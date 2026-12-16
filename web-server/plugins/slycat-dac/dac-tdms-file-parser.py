@@ -886,8 +886,8 @@ def parse_tdms_thread (database, model, tdms_ref, MIN_TIME_STEPS, MIN_CHANNELS, 
         for i in range(0, len(shot_meta)):
 
             # add rows and repeat
-            meta_df = meta_df.append(shot_meta[i], sort=False)
-
+            meta_df = pd.concat([meta_df, pd.DataFrame(shot_meta[i])], ignore_index=True)
+            
         # convert pandas dataframe to header and rows
         meta_column_names = meta_df.reset_index().columns.values.tolist()
         meta_rows = meta_df.reset_index().values.tolist()
