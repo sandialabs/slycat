@@ -273,15 +273,15 @@ def register_slycat_plugin(context):
 
         return content()
 
-    # update alpha cluster for LOF (this is done whenever called since
-    # LOF changes all the time)
-    def update_alpha_LOF(database, model, verb, type, command, **kwargs):
+    # update alpha cluster for LOF, dbscan, or silhouette (this is done whenever called since
+    # these change all the time)
+    def update_alpha_calc_vals(database, model, verb, type, command, **kwargs):
 
         # get use PCA comps
         use_PCA_comps = kwargs["use_PCA_comps"]
 
-        # get LOF values
-        lof_values = kwargs["lof_values"]
+        # get calculated values
+        calc_values = kwargs["calc_values"]
 
         # get number of alpha values using array metadata
         meta_dist = slycat.web.server.get_model_arrayset_metadata(
@@ -295,7 +295,7 @@ def register_slycat_plugin(context):
         # compute alpha cluster values for NNLS cluster button
         alpha_cluster_lof = dac.compute_alpha_clusters(
             var_dist,
-            [lof_values],
+            [calc_values],
             ["float64"],
             use_coordinates=use_PCA_comps,
         )
@@ -2281,7 +2281,7 @@ def register_slycat_plugin(context):
     context.register_model_command("POST", "DAC", "compute_lof", compute_lof)
     context.register_model_command("POST", "DAC", "compute_silhouette", compute_silhouette)
     context.register_model_command("POST", "DAC", "compute_dbscan", compute_dbscan)
-    context.register_model_command("POST", "DAC", "update_alpha_lof", update_alpha_LOF)
+    context.register_model_command("POST", "DAC", "update_alpha_calc_vals", update_alpha_calc_vals)
 
     # register input wizard with slycat
     context.register_wizard(
