@@ -77,43 +77,23 @@ var cluster_button_callback = function ()
 	}
 
 	// check to see if the user selected LOF
-	else if (color_by_col == -2)
-	{
+	else if (color_by_col == -2) {
 
-		// re-compute alpha values for current LOF
-		client.get_model_parameter(
-		{
-			mid: mid,
-            aid: "dac-lof-values",
-			success: function (result)
-		    {
-				client.post_sensitive_model_command(
-				{
-					mid: mid,
-					type:"DAC",
-					command: "update_alpha_lof",
-					parameters: {use_PCA_comps: use_PCA_comps, lof_values: result},
-					success: function (result)
-					{
-						// fire alpha value change event with pre-computed alpha values for selected column
-						var alphaEvent = new CustomEvent("DACAlphaValuesChanged",
-							{ detail: JSON.parse(result)["alpha_values"] });
-						document.body.dispatchEvent(alphaEvent);
-					},
-					error: function ()
-					{
-						dialog.ajax_error ('Server failure: could not update alpha cluster coords for LOF.')("","","");
-					}
-				})
-			},
-			error: function () {
-				{
-					dialog.ajax_error ('Server failure: could not update alpha cluster coords for LOF.')("","","");
-				}
-			}
-		})
+		update_alpha_vals("dac-lof-values", "LOF");
 	}
 
+	// or DBSCAN
+	else if (color_by_col == -3) {
+
+		update_alpha_vals("dac-dbscan-values", "DBSCAN");
+	}
+
+	// or Silhouette score
+	else if (color_by_col == -4) {
+
+		update_alpha_vals("dac-silhouette-values", "Silhouette score");
+	}
+	
     // check for editable column col
     else if (color_by_col >= alpha_clusters.length) {
 
@@ -148,6 +128,45 @@ var cluster_button_callback = function ()
     }
 
 }
+
+// helper function to call alpha update
+function update_alpha_vals(vals_aid, vals_name)
+{
+
+	// re-compute alpha values for desired values
+	client.get_model_parameter(
+	{
+		mid: mid,
+		aid: vals_aid,
+		success: function (result)
+		{
+			client.post_sensitive_model_command(
+			{
+				mid: mid,
+				type:"DAC",
+				command: "update_alpha_calc_vals",
+				parameters: {use_PCA_comps: use_PCA_comps, calc_values: result},
+				success: function (result)
+				{
+					// fire alpha value change event with pre-computed alpha values for selected column
+					var alphaEvent = new CustomEvent("DACAlphaValuesChanged",
+						{ detail: JSON.parse(result)["alpha_values"] });
+					document.body.dispatchEvent(alphaEvent);
+				},
+				error: function ()
+				{
+					dialog.ajax_error ('Server failure: could not update alpha cluster coords for ' + vals_name + '.')("","","");
+				}
+			})
+		},
+		error: function () {
+			{
+				dialog.ajax_error ('Server failure: could not update alpha cluster coords for ' + vals_name + '.')("","","");
+			}
+		}
+	})
+}
+
 
 module.setup = function (num_sliders, INCLUDE_COLUMNS, init_use_PCA_comps)
 {
