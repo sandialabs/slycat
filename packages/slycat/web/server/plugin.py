@@ -86,7 +86,7 @@ class Manager(object):
 
                     cherrypy.log.error(traceback.format_exc())
 
-    def register_directory(self, type, init, user, user_groups, groups):
+    def register_directory(self, type, init, user, user_groups, groups, users):
         """Register a new directory type.
 
         Parameters
@@ -112,6 +112,7 @@ class Manager(object):
             "user": user,
             "user_groups": user_groups,
             "groups": groups,
+            "users": users,
         }
         cherrypy.log.error("Registered directory '%s'." % type)
 

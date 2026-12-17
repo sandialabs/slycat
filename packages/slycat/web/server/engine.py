@@ -187,6 +187,12 @@ def start(root_path, config_file):
         conditions={"method": ["GET"]},
     )
     dispatcher.connect(
+        "get_users",
+        "/users/search/:search_string",
+        slycat.web.server.handlers.get_users,
+        conditions={"method": ["GET"]},
+    )
+    dispatcher.connect(
         "get_user_groups",
         "/user-groups/:search_string",
         slycat.web.server.handlers.get_user_groups,
@@ -808,14 +814,17 @@ def start(root_path, config_file):
         directory_type
     ]["user"]
     # get all groups for a user
-    configuration["slycat-web-server"]["directory"]["user_groups"] = manager.directories[
-        directory_type
-    ]["user_groups"]
+    configuration["slycat-web-server"]["directory"]["user_groups"] = (
+        manager.directories[directory_type]["user_groups"]
+    )
     # fuzzy search for groups
     configuration["slycat-web-server"]["directory"]["groups"] = manager.directories[
         directory_type
     ]["groups"]
-    # TODO: add 2 new functions along with user here. get_user_meta_groups and query_meta_groups
+    # fuzzy search for users
+    configuration["slycat-web-server"]["directory"]["users"] = manager.directories[
+        directory_type
+    ]["users"]
 
     updated_remote_hosts = {}
     for remote in configuration["slycat-web-server"]["remote-hosts"]:
