@@ -5,7 +5,7 @@
 
 import d3 from "d3";
 import * as chunker from "./chunker";
-import he from "he";
+import * as he from "he";
 
 import {
   SlickRowSelectionModel,

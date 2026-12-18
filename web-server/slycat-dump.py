@@ -165,6 +165,7 @@ for project_id in arguments.project_id:
                 "w",
             ),
         )
+    #TODO: go fined hdf5 files for project datas
 
     project_arrays = set()
 

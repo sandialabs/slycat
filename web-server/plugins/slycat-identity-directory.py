@@ -29,5 +29,10 @@ def user_groups(uid):
 def groups(search_string):
     return []
 
+
+def users(search_string):
+    return []
+
+
 def register_slycat_plugin(context):
-  context.register_directory("identity", init, user, user_groups, groups)
+    context.register_directory("identity", init, user, user_groups, groups, users)

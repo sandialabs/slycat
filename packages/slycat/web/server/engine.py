@@ -47,7 +47,7 @@ def start(root_path, config_file):
 
     # below, simply tell engine to watch config file for potential reload, reloading may be ON or OFF
     cherrypy.engine.autoreload.files.add(config_file)
-    parser = configparser.SafeConfigParser()
+    parser = configparser.ConfigParser()
     parser.read(config_file)
     configuration = {
         section: {key: eval(value) for key, value in parser.items(section)}
@@ -187,6 +187,12 @@ def start(root_path, config_file):
         conditions={"method": ["GET"]},
     )
     dispatcher.connect(
+        "get_users",
+        "/users/search/:search_string",
+        slycat.web.server.handlers.get_users,
+        conditions={"method": ["GET"]},
+    )
+    dispatcher.connect(
         "get_user_groups",
         "/user-groups/:search_string",
         slycat.web.server.handlers.get_user_groups,
@@ -196,6 +202,12 @@ def start(root_path, config_file):
         "get-time-series-names",
         "/remotes/:hostname/time_series_names/file{path:.*}",
         slycat.web.server.handlers.get_time_series_names,
+        conditions={"method": ["GET"]},
+    )
+    dispatcher.connect(
+        "get-all-column-names",
+        "/remotes/:hostname/column_names/file{path:.*}",
+        slycat.web.server.handlers.get_all_column_names,
         conditions={"method": ["GET"]},
     )
     dispatcher.connect(
@@ -802,14 +814,17 @@ def start(root_path, config_file):
         directory_type
     ]["user"]
     # get all groups for a user
-    configuration["slycat-web-server"]["directory"]["user_groups"] = manager.directories[
-        directory_type
-    ]["user_groups"]
+    configuration["slycat-web-server"]["directory"]["user_groups"] = (
+        manager.directories[directory_type]["user_groups"]
+    )
     # fuzzy search for groups
     configuration["slycat-web-server"]["directory"]["groups"] = manager.directories[
         directory_type
     ]["groups"]
-    # TODO: add 2 new functions along with user here. get_user_meta_groups and query_meta_groups
+    # fuzzy search for users
+    configuration["slycat-web-server"]["directory"]["users"] = manager.directories[
+        directory_type
+    ]["users"]
 
     updated_remote_hosts = {}
     for remote in configuration["slycat-web-server"]["remote-hosts"]:

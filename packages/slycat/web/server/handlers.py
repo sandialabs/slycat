@@ -2225,9 +2225,9 @@ def get_model_array_attribute_chunk(mid, aid, array, attribute, **arguments):
                 return json.dumps(data.tolist(), cls=MyEncoder).encode()
             else:
                 if sys.byteorder != byteorder:
-                    return data.byteswap().tostring(order="C")
+                    return data.byteswap().tobytes(order="C")
                 else:
-                    return data.tostring(order="C")
+                    return data.tobytes(order="C")
 
 
 @cherrypy.tools.json_out(on=True)
@@ -2439,9 +2439,9 @@ def get_model_arrayset_data(mid, aid, hyperchunks, byteorder=None):
                 database, model, aid, hyperchunks
             ):
                 if sys.byteorder != byteorder:
-                    yield hyperslice.byteswap().tostring(order="C")
+                    yield hyperslice.byteswap().tobytes(order="C")
                 else:
-                    yield hyperslice.tostring(order="C")
+                    yield hyperslice.tobytes(order="C")
 
     return content()
 
@@ -2547,9 +2547,9 @@ def post_model_arrayset_data(mid, aid):
                 database, model, aid, hyperchunks
             ):
                 if sys.byteorder != byteorder:
-                    yield hyperslice.byteswap().tostring(order="C")
+                    yield hyperslice.byteswap().tobytes(order="C")
                 else:
-                    yield hyperslice.tostring(order="C")
+                    yield hyperslice.tobytes(order="C")
 
     cherrypy.log.error(
         "GET Model Arrayset Data: arrayset %s starting to get content" % (aid)
@@ -2913,9 +2913,9 @@ def get_model_table_sorted_indices(
             return json.dumps(slice_val.tolist())
         else:
             if sys.byteorder != byteorder:
-                return slice_val.byteswap().tostring(order="C")
+                return slice_val.byteswap().tobytes(order="C")
             else:
-                return slice_val.tostring(order="C")
+                return slice_val.tobytes(order="C")
 
 
 def get_model_table_unsorted_indices(
@@ -2968,9 +2968,9 @@ def get_model_table_unsorted_indices(
             return json.dumps(slice_val.tolist())
         else:
             if sys.byteorder != byteorder:
-                return slice_val.byteswap().tostring(order="C")
+                return slice_val.byteswap().tobytes(order="C")
             else:
-                return slice_val.tostring(order="C")
+                return slice_val.tobytes(order="C")
 
 
 def get_model_file(mid, aid):
@@ -3157,6 +3157,44 @@ def get_groups(search_string: str):
 
     # Return the results as a JSON-compatible Python object. The json_out tool
     # will serialize this return value to JSON for the HTTP response.
+    return json.loads(json.dumps(results, cls=MyEncoder))
+
+
+@cherrypy.tools.json_out(on=True)
+def get_users(search_string: str):
+    """
+    Search for directory users matching the provided username search string.
+
+    Args:
+        search_string (str): Username or partial username to search for.
+
+    Returns:
+        object: A JSON-compatible representation of matching users.
+            An empty list is returned when the lookup returns no matches.
+
+    Raises:
+        cherrypy.HTTPError: HTTP 404 if the directory lookup returns None.
+
+    Notes:
+        The user lookup function must be configured at:
+
+        cherrypy.request.app.config["slycat-web-server"]["directory"]["users"]
+    """
+    cherrypy.log.error("calling users %s" % search_string)
+
+    # Call the configured directory username search function.
+    results = cherrypy.request.app.config["slycat-web-server"]["directory"]["users"](
+        search_string
+    )
+
+    if results is None:
+        cherrypy.log.error(
+            "slycat.web.server.handlers.py get_users",
+            "cherrypy.HTTPError 404 no users found for: %s" % search_string,
+        )
+        raise cherrypy.HTTPError(404)
+
+    # Return a Python object; json_out performs the final JSON serialization.
     return json.loads(json.dumps(results, cls=MyEncoder))
 
 

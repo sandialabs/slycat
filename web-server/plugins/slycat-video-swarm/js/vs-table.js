@@ -36,7 +36,7 @@ window.Sortable = Sortable;
 
 import * as chunker from "js/chunker";
 import * as table_helpers from "js/slycat-table-helpers";
-import he from "he";
+import * as he from "he";
 
 $.widget("vs.table", {
   options: {

@@ -20,7 +20,7 @@ import {
 import Sortable from "sortablejs";
 window.Sortable = Sortable;
 
-import he from "he";
+import * as he from "he";
 import $ from "jquery";
 import slycat_color_maps from "js/slycat-color-maps";
 import watch from "redux-watch";

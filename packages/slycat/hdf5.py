@@ -11,132 +11,174 @@ import slycat.darray
 import cherrypy
 
 class DArray(slycat.darray.Prototype):
-  """Slycat darray implementation that stores data in an HDF5 file."""
-  def __init__(self, storage):
-    self._storage = storage
-    self._metadata = self._storage.get("metadata", None)
-    if self._metadata is None:
-      self._metadata = self._storage.attrs
-    self._attributes = None
+    """Slycat darray implementation that stores data in an HDF5 file."""
+    def __init__(self, storage):
+        self._storage = storage
+        self._metadata = self._storage.get("metadata", None)
+        if self._metadata is None:
+            self._metadata = self._storage.attrs
+        self._attributes = None
 
-  @property
-  def ndim(self):
-    """Return the number of dimensions in the darray.
+    @property
+    def ndim(self):
+        """Return the number of dimensions in the darray.
 
     Returns
     -------
     ndim: integer
       The number of dimensions in the darray.
     """
-    return len(self._metadata["dimension-names"])
+        return len(self._metadata["dimension-names"])
 
-  @property
-  def shape(self):
-    """Return the darray shape (its size along each dimension).
+    @property
+    def shape(self):
+        """Return the darray shape (its size along each dimension).
 
     Returns
     -------
     shape: tuple of integers
       The size of the darray along each dimension.
     """
-    return tuple([end - begin for begin, end in zip(self._metadata["dimension-begin"], self._metadata["dimension-end"])])
+        return tuple([end - begin for begin, end in zip(self._metadata["dimension-begin"], self._metadata["dimension-end"])])
 
-  @property
-  def size(self):
-    """Return the darray size (total number of elements stored in the darray).
+    @property
+    def size(self):
+        """Return the darray size (total number of elements stored in the darray).
 
     Returns
     -------
     size: integer
       The total number of elements stored in the darray.
     """
-    return numpy.prod(self.shape)
+        return numpy.prod(self.shape)
 
-  @property
-  def dimensions(self):
-    """Return metadata describing the darray dimensions.
+    @property
+    def dimensions(self):
+        """Return metadata describing the darray dimensions.
 
     Returns
     -------
     dimensions: list of dicts
     """
-    return [dict(name=name, type=type, begin=begin, end=end) for name, type, begin, end in zip(self._metadata["dimension-names"], self._metadata["dimension-types"], self._metadata["dimension-begin"], self._metadata["dimension-end"])]
+        return [dict(name=name, type=type, begin=begin, end=end) for name, type, begin, end in zip(self._metadata["dimension-names"], self._metadata["dimension-types"], self._metadata["dimension-begin"], self._metadata["dimension-end"])]
 
-  @property
-  def attributes(self):
-    """Return metadata describing the darray attributes.
+    @property
+    def attributes(self):
+        """Return metadata describing the darray attributes.
 
     Returns
     -------
     attributes: list of dicts
     """
-    if self._attributes is None:
-      self._attributes = [dict(name=name, type=type) for name, type in zip(self._metadata["attribute-names"], self._metadata["attribute-types"])]
-    return self._attributes
+        if self._attributes is None:
+            self._attributes = [
+                dict(name=name, type=type)
+                for name, type in zip(
+                    self._metadata["attribute-names"], self._metadata["attribute-types"]
+                )
+            ]
+        return self._attributes
 
-  def _update_cache(self, attribute_index):
-    attribute_key = "attribute/%s" % attribute_index
-    unique_key = "unique/%s" % attribute_index
+    def _update_cache(self, attribute_index):
+        attribute_key = "attribute/%s" % attribute_index
+        unique_key = "unique/%s" % attribute_index
 
-    attribute = self._storage[attribute_key]
-    if "min" in attribute.attrs and "max" in attribute.attrs and "unique" in attribute.attrs and unique_key in self._storage:
-      return
+        attribute = self._storage[attribute_key]
+        if (
+            "min" in attribute.attrs
+            and "max" in attribute.attrs
+            and "unique" in attribute.attrs
+            and unique_key in self._storage
+        ):
+            return
 
-    attribute_min = None
-    attribute_max = None
-    attribute_unique = None
+        attribute_min = None
+        attribute_max = None
+        attribute_unique = None
 
-    chunk_size = 1000
-    for begin in numpy.arange(0, len(attribute), chunk_size):
-      slice = attribute[begin : begin + chunk_size]
-      if attribute.dtype.char in ["O", "S", "U"]:
-        data_min = min(slice)
-        data_max = max(slice)
-        data_unique = numpy.unique(slice)
-        if type(data_min) is bytes:
-            data_min = str(data_min.decode())
-        if type(data_max) is bytes:
-            data_max = str(data_max.decode())
-        attribute_min = str(data_min) if attribute_min is None else str(min(data_min, attribute_min))
-        attribute_max = str(data_max) if attribute_max is None else str(max(data_max, attribute_max))
-        attribute_unique = data_unique if attribute_unique is None else numpy.unique(numpy.concatenate((data_unique, attribute_unique)))
-      else:
-        slice = slice[numpy.invert(numpy.isnan(slice))]
-        if len(slice):
-          data_min = numpy.asscalar(slice.min())
-          data_max = numpy.asscalar(slice.max())
-          data_unique = numpy.unique(slice)
-          attribute_min = data_min if attribute_min is None else min(data_min, attribute_min)
-          attribute_max = data_max if attribute_max is None else max(data_max, attribute_max)
-          attribute_unique = data_unique if attribute_unique is None else numpy.unique(numpy.concatenate((data_unique, attribute_unique)))
+        chunk_size = 1000
+        for begin in numpy.arange(0, len(attribute), chunk_size):
+            slice = attribute[begin : begin + chunk_size]
+            if attribute.dtype.char in ["O", "S", "U"]:
+                data_min = min(slice)
+                data_max = max(slice)
+                data_unique = numpy.unique(slice)
+                if type(data_min) is bytes:
+                    data_min = str(data_min.decode())
+                if type(data_max) is bytes:
+                    data_max = str(data_max.decode())
+                attribute_min = (
+                    str(data_min)
+                    if attribute_min is None
+                    else str(min(data_min, attribute_min))
+                )
+                attribute_max = (
+                    str(data_max)
+                    if attribute_max is None
+                    else str(max(data_max, attribute_max))
+                )
+                attribute_unique = (
+                    data_unique
+                    if attribute_unique is None
+                    else numpy.unique(
+                        numpy.concatenate((data_unique, attribute_unique))
+                    )
+                )
+            else:
+                slice = slice[numpy.invert(numpy.isnan(slice))]
+                if len(slice):
+                    data_min = slice.min().item()
+                    data_max = slice.max().item()
+                    data_unique = numpy.unique(slice)
+                    attribute_min = (
+                        data_min
+                        if attribute_min is None
+                        else min(data_min, attribute_min)
+                    )
+                    attribute_max = (
+                        data_max
+                        if attribute_max is None
+                        else max(data_max, attribute_max)
+                    )
+                    attribute_unique = (
+                        data_unique
+                        if attribute_unique is None
+                        else numpy.unique(
+                            numpy.concatenate((data_unique, attribute_unique))
+                        )
+                    )
 
-    if attribute_min is not None:
-      attribute.attrs["min"] = attribute_min
-    if attribute_max is not None:
-      attribute.attrs["max"] = attribute_max
-    if attribute_unique is not None:
-      attribute.attrs["unique"] = len(attribute_unique)
-      self._storage.create_dataset(unique_key, data=attribute_unique, dtype=dtype(self._metadata["attribute-types"][attribute_index]))
+        if attribute_min is not None:
+            attribute.attrs["min"] = attribute_min
+        if attribute_max is not None:
+            attribute.attrs["max"] = attribute_max
+        if attribute_unique is not None:
+            attribute.attrs["unique"] = len(attribute_unique)
+            self._storage.create_dataset(
+                unique_key,
+                data=attribute_unique,
+                dtype=dtype(self._metadata["attribute-types"][attribute_index]),
+            )
 
-  def get_statistics(self, attribute):
-    self._update_cache(attribute)
+    def get_statistics(self, attribute):
+        self._update_cache(attribute)
 
-    attribute = self._storage["attribute/%s" % attribute]
-    return {
-      "min": attribute.attrs.get("min", None),
-      "max": attribute.attrs.get("max", None),
-      "unique": attribute.attrs.get("unique", None),
-      }
+        attribute = self._storage["attribute/%s" % attribute]
+        return {
+            "min": attribute.attrs.get("min", None),
+            "max": attribute.attrs.get("max", None),
+            "unique": attribute.attrs.get("unique", None),
+        }
 
-  def get_unique(self, attribute, hyperslice):
-    self._update_cache(attribute)
+    def get_unique(self, attribute, hyperslice):
+        self._update_cache(attribute)
 
-    return {
+        return {
       "values": self._storage["unique/%s" % attribute][hyperslice]
       }
 
-  def get_data(self, attribute):
-    """Return a reference to the data storage for a darray attribute.
+    def get_data(self, attribute):
+        """Return a reference to the data storage for a darray attribute.
 
     Parameters
     ----------
@@ -151,41 +193,41 @@ class DArray(slycat.darray.Prototype):
       `references` the underlying data - data is not retrieved from the file
       until you access it using the `[]` operator.
     """
-    class StorageWrapper(object):
-      """Ensures that the dtype of data retrieved from the file matches what was put in."""
-      def __init__(self, storage, dtype):
-        self._storage = storage
-        self._dtype = dtype
-        if type(self._dtype) is bytes:
-            self._dtype = str(self._dtype.decode())
-        if self._dtype == "string":
-          self._dtype = 'unicode'
+        class StorageWrapper(object):
+            """Ensures that the dtype of data retrieved from the file matches what was put in."""
+            def __init__(self, storage, dtype):
+                self._storage = storage
+                self._dtype = dtype
+                if type(self._dtype) is bytes:
+                    self._dtype = str(self._dtype.decode())
+                if self._dtype == "string":
+                    self._dtype = 'unicode'
 
-      def __getitem__(self, *args, **kwargs):
-        result = self._storage.__getitem__(*args, **kwargs)
-        
-        # check for unicode string, convert to numpy
-        if type(result) is bytes:
-          result = numpy.str_(result.decode())
+            def __getitem__(self, *args, **kwargs):
+                result = self._storage.__getitem__(*args, **kwargs)
 
-        # check for normal string, convert to numpy
-        if type(result) is str:
-          result = numpy.str_(result)
+                # check for unicode string, convert to numpy
+                if type(result) is bytes:
+                    result = numpy.str_(result.decode())
 
-        # check for list or numpy array, byte decode everything in it
-        if (type(result) is list) or (type(result) is numpy.ndarray):
-          for i in range(0, len(result)):
-            try:
-              result[i] = result[i].decode('utf-8')
-            except (UnicodeDecodeError, AttributeError):
-              pass
-            
-        return result.astype(self._dtype)
+                # check for normal string, convert to numpy
+                if type(result) is str:
+                    result = numpy.str_(result)
 
-    return StorageWrapper(self._storage["attribute/%s" % attribute], self._metadata["attribute-types"][attribute])
+                # check for list or numpy array, byte decode everything in it
+                if (type(result) is list) or (type(result) is numpy.ndarray):
+                    for i in range(0, len(result)):
+                        try:
+                            result[i] = result[i].decode('utf-8')
+                        except (UnicodeDecodeError, AttributeError):
+                            pass
 
-  def set_data(self, attribute, hyperslice, data):
-    """Overwrite the contents of a darray attribute.
+                return result.astype(self._dtype)
+
+        return StorageWrapper(self._storage["attribute/%s" % attribute], self._metadata["attribute-types"][attribute])
+
+    def set_data(self, attribute, hyperslice, data):
+        """Overwrite the contents of a darray attribute.
 
     Parameters
     ----------
@@ -197,41 +239,41 @@ class DArray(slycat.darray.Prototype):
       Data to be written to the attribute.
     """
 
-    if not (0 <= attribute and attribute < len(self.attributes)):
-      cherrypy.log.error("hdf5.py set_data", "Attribute index %s out-of-range." % attribute)
-      raise ValueError("Attribute index %s out-of-range." % attribute)
-    if isinstance(hyperslice, (numbers.Integral, slice, type(Ellipsis))):
-      pass
-    elif isinstance(hyperslice, tuple):
-      for i in hyperslice:
-        if not isinstance(i, (numbers.Integral, slice, type(Ellipsis))):
-          cherrypy.log.error("hdf5.py set_data", "Unsupported hyperslice type.")
-          raise ValueError("Unsupported hyperslice type.")
-    else:
-      cherrypy.log.error("hdf5.py set_data", "Unsupported hyperslice type.")
-      raise ValueError("Unsupported hyperslice type.")
+        if not (0 <= attribute and attribute < len(self.attributes)):
+            cherrypy.log.error("hdf5.py set_data", "Attribute index %s out-of-range." % attribute)
+            raise ValueError("Attribute index %s out-of-range." % attribute)
+        if isinstance(hyperslice, (numbers.Integral, slice, type(Ellipsis))):
+            pass
+        elif isinstance(hyperslice, tuple):
+            for i in hyperslice:
+                if not isinstance(i, (numbers.Integral, slice, type(Ellipsis))):
+                    cherrypy.log.error("hdf5.py set_data", "Unsupported hyperslice type.")
+                    raise ValueError("Unsupported hyperslice type.")
+        else:
+            cherrypy.log.error("hdf5.py set_data", "Unsupported hyperslice type.")
+            raise ValueError("Unsupported hyperslice type.")
 
-    # Store the data.
-    attribute_storage = self._storage["attribute/%s" % attribute]
-    attribute_storage[hyperslice] = data
+        # Store the data.
+        attribute_storage = self._storage["attribute/%s" % attribute]
+        attribute_storage[hyperslice] = data
 
-    # Flush cached sort indices.
-    index_key = "index/%s" % attribute
-    if index_key in self._storage:
-      del self._storage[index_key]
+        # Flush cached sort indices.
+        index_key = "index/%s" % attribute
+        if index_key in self._storage:
+            del self._storage[index_key]
 
-    # Flush cached unique values.
-    unique_key = "unique/%s" % attribute
-    if unique_key in self._storage:
-      del self._storage[unique_key]
+        # Flush cached unique values.
+        unique_key = "unique/%s" % attribute
+        if unique_key in self._storage:
+            del self._storage[unique_key]
 
-    # Flush cached statistics.
-    if "min" in attribute_storage.attrs:
-      del attribute_storage.attrs["min"]
-    if "max" in attribute_storage.attrs:
-      del attribute_storage.attrs["max"]
-    if "unique" in attribute_storage.attrs:
-      del attribute_storage.attrs["unique"]
+        # Flush cached statistics.
+        if "min" in attribute_storage.attrs:
+            del attribute_storage.attrs["min"]
+        if "max" in attribute_storage.attrs:
+            del attribute_storage.attrs["max"]
+        if "unique" in attribute_storage.attrs:
+            del attribute_storage.attrs["unique"]
 
 class ArraySet(object):
   """Wraps an instance of :class:`h5py.File` to implement a Slycat arrayset."""
@@ -367,4 +409,3 @@ dtype.type_map = {"int8":"int8", "int16":"int16", "int32":"int32", "int64":"int6
 
 def path(array, directory):
   return os.path.join(directory, array[0:2], array[2:4], array[4:6], array + ".hdf5")
-

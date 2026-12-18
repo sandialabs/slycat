@@ -474,6 +474,126 @@ def user_groups(uid):
     return user_groups_cache[uid]["result"]
 
 
+def users(search_string):
+    """
+    Search LDAP users by username (uid).
+
+    Search beneath people_base_dn, falling back to base when people_base_dn
+    is not configured. Match inetOrgPerson entries whose uid contains the
+    supplied search string.
+
+    Parameters
+    ----------
+    search_string : str
+        Text to search for in usernames. Empty or whitespace-only input
+        returns an empty list.
+
+    Returns
+    -------
+    list[dict]
+        Matching users, each containing:
+        uid, name (the username), displayName, email, and dn.
+
+    Raises
+    ------
+    cherrypy.HTTPError
+        404 if the LDAP search base does not exist.
+        500 for unexpected LDAP or runtime errors.
+    """
+    import ldap
+    from ldap.filter import escape_filter_chars
+
+    if not search_string:
+        return []
+
+    search_string = search_string.strip()
+    if not search_string:
+        return []
+
+    connection = None
+
+    def first_attr(attrs, attr_name, default=""):
+        """Return the first attribute value, decoding bytes to text."""
+        values = attrs.get(attr_name, [])
+        if not values:
+            return default
+
+        value = values[0]
+        if isinstance(value, bytes):
+            return value.decode("utf-8", errors="replace")
+        return value
+
+    try:
+        connection = ldap.initialize(configuration["server"], trace_level=0)
+
+        timeout = configuration["timeout"].total_seconds()
+        connection.set_option(ldap.OPT_NETWORK_TIMEOUT, timeout)
+
+        connection.simple_bind_s(
+            configuration["who"],
+            configuration["cred"],
+        )
+
+        # Escape input first; only the surrounding wildcards are intentional.
+        safe = escape_filter_chars(search_string)
+        user_search_filter = f"(&(objectClass=inetOrgPerson)(uid=*{safe}*))"
+
+        people_base_dn = configuration["people_base_dn"] or configuration["base"]
+        email_attr = configuration["ldapEmail"] or "mail"
+
+        attrlist = list(dict.fromkeys(["uid", "displayName", "cn", email_attr]))
+
+        results = connection.search_st(
+            people_base_dn,
+            ldap.SCOPE_SUBTREE,
+            user_search_filter,
+            attrlist,
+            timeout=timeout,
+        )
+
+        matches = []
+
+        for dn, attrs in results:
+            # Skip LDAP referrals or continuation entries.
+            if dn is None:
+                continue
+
+            uid = first_attr(attrs, "uid")
+            if not uid:
+                continue
+
+            display_name = (
+                first_attr(attrs, "displayName") or first_attr(attrs, "cn") or uid
+            )
+
+            matches.append(
+                {
+                    "uid": uid,
+                    "name": uid,
+                    "displayName": display_name,
+                    "email": first_attr(attrs, email_attr),
+                    "dn": dn,
+                }
+            )
+
+        return sorted(matches, key=lambda match: match["uid"].casefold())
+
+    except ldap.NO_SUCH_OBJECT:
+        cherrypy.log.error("users() ldap.NO_SUCH_OBJECT")
+        raise cherrypy.HTTPError(404, "LDAP user search base not found.")
+
+    except Exception:
+        cherrypy.log.error(traceback.format_exc())
+        raise cherrypy.HTTPError(500, "LDAP user search failed.")
+
+    finally:
+        if connection is not None:
+            try:
+                connection.unbind_s()
+            except ldap.LDAPError:
+                cherrypy.log.error("users() LDAP connection cleanup failed.")
+
+
 def groups(search_string):
     """
     Search LDAP groups by common name.
@@ -723,4 +843,4 @@ def register_slycat_plugin(context):
     None
     """
 
-    context.register_directory("ldap", init, user, user_groups, groups)
+    context.register_directory("ldap", init, user, user_groups, groups, users)

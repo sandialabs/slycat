@@ -16,7 +16,7 @@ import SlickGridDataProvider from "./SlickGridDataProvider";
 
 import * as table_helpers from "js/slycat-table-helpers-react";
 import slycat_color_maps from "js/slycat-color-maps";
-import he from "he";
+import * as he from "he";
 
 class CCATable extends React.Component {
   constructor(props) {
