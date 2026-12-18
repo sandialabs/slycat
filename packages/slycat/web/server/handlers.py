@@ -3161,6 +3161,44 @@ def get_groups(search_string: str):
 
 
 @cherrypy.tools.json_out(on=True)
+def get_users(search_string: str):
+    """
+    Search for directory users matching the provided username search string.
+
+    Args:
+        search_string (str): Username or partial username to search for.
+
+    Returns:
+        object: A JSON-compatible representation of matching users.
+            An empty list is returned when the lookup returns no matches.
+
+    Raises:
+        cherrypy.HTTPError: HTTP 404 if the directory lookup returns None.
+
+    Notes:
+        The user lookup function must be configured at:
+
+        cherrypy.request.app.config["slycat-web-server"]["directory"]["users"]
+    """
+    cherrypy.log.error("calling users %s" % search_string)
+
+    # Call the configured directory username search function.
+    results = cherrypy.request.app.config["slycat-web-server"]["directory"]["users"](
+        search_string
+    )
+
+    if results is None:
+        cherrypy.log.error(
+            "slycat.web.server.handlers.py get_users",
+            "cherrypy.HTTPError 404 no users found for: %s" % search_string,
+        )
+        raise cherrypy.HTTPError(404)
+
+    # Return a Python object; json_out performs the final JSON serialization.
+    return json.loads(json.dumps(results, cls=MyEncoder))
+
+
+@cherrypy.tools.json_out(on=True)
 def get_user_groups(search_string: str):
     """
     Retrieve directory groups associated with a user matching the search string.
