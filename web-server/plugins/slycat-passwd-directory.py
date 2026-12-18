@@ -57,6 +57,8 @@ def user_groups(uid):
    pass
 def groups(search_string):
    pass
+def users(search_string):
+   return []
 def register_slycat_plugin(context):
-  context.register_directory("passwd", init, user, user_groups, groups)
+  context.register_directory("passwd", init, user, user_groups, groups, users)
 
