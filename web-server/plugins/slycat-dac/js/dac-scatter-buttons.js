@@ -271,6 +271,8 @@ module.setup = function (sel_color, MAX_NUM_PLOTS, init_subset_flag, init_zoom_f
     // populate pull down menu
     display_pull_down.bind($("#dac-scatter-select"))(init_color_by_sel);
 
+    // populate point color menu
+    display_point_color.bind($("#dac-point-color-buttons"))(init_color_by_sel);
 }
 
 // set zoom button background color
@@ -575,6 +577,19 @@ var display_pull_down = function(init_color_by_sel)
 		    document.body.dispatchEvent(colorbyEvent);
 
 		});
+
+}
+
+// populate and display point color menu
+var display_point_color = function(init_color_by_sel) {
+
+    // put buttons into dropdown list
+	for (var i = 4; i < color_by_cols.length; i++)
+	{
+		// generate the pull down button in HTML
+        var button = $('<button type="button" class="dropdown-item">' + 
+            color_by_names[i] + '</button>').appendTo(this);
+	}
 
 }
 

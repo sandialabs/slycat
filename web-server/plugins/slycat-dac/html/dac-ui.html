@@ -197,6 +197,36 @@ S. Martin
             </div>
           </div>
 
+          <div id="dac-point-color" class="btn-group mt-1">
+            <button
+              id="dac-point-color-button"
+              class="btn btn-sm btn-outline-secondary dropdown-toggle"
+              style="min-width: auto; width: 110px"
+              type="button"
+              data-bs-toggle="dropdown"
+              aria-expanded="false"
+              title="Color scatter plot."
+            >Point Color </button>
+            <div class="dropdown-menu" aria-labelledby="dac-calculator-dropdown" id="dac-point-color-buttons">
+              <span class="dropdown-item-text ps-3"><b>Calculated</b></span>
+              <button
+                type="button"
+                class="dropdown-item"
+              >Local Outlier Factor</button>
+              <button
+                type="button"
+                class="dropdown-item"
+              >DBSCAN Clustering</button>
+              <button
+                type="button"
+                class="dropdown-item"
+              >Silhouette Score</button>
+              <div class="dropdown-divider"></div>
+              <span class="dropdown-item-text ps-3"><b>Table Columns</b></span>
+
+            </div>
+          </div>
+
           <select
             class="dac-select"
             title="Color scatter plot by table column."
